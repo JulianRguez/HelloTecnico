@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { calcularVence, DIAS_POR_ACCION } from "../utils/fecha";
+import useAlerta from "../hooks/useAlerta";
 import "./NuevaTarea.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
@@ -10,6 +11,7 @@ function NuevaTarea({ tarea, onCerrar, onCreada }) {
   const [accion, setAccion] = useState("");
   const [error, setError] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const { alerta, confirmar, avisar } = useAlerta();
 
   const aceptar = async () => {
     if (!accion) {
@@ -23,20 +25,51 @@ function NuevaTarea({ tarea, onCerrar, onCreada }) {
     try {
       const vence = await calcularVence(accion);
 
-      const respuesta = await fetch(
-        `${API_URL}/api/tareas/${tarea._id}/nueva`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            accion,
-            solicitud: new Date().toISOString(),
-            vence: vence.toISOString(),
-          }),
-        },
-      );
+      const enviar = async (extra = {}) => {
+        const respuestaEnvio = await fetch(
+          `${API_URL}/api/tareas/${tarea._id}/nueva`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              accion,
+              solicitud: new Date().toISOString(),
+              vence: vence.toISOString(),
+              ...extra,
+            }),
+          },
+        );
 
-      const datos = await respuesta.json();
+        const datosEnvio = await respuestaEnvio.json();
+
+        return { respuesta: respuestaEnvio, datos: datosEnvio };
+      };
+
+      let { respuesta, datos } = await enviar();
+
+      // Revisión en el mismo sector: agrupar ya no es obligatorio
+      if (respuesta.status === 409 && datos.requiereConfirmacion) {
+        const independiente = await confirmar({
+          titulo: "Revisión en el mismo sector",
+          texto: `Ya hay una revisión pendiente en ese mismo sector${
+            datos.revisionSector ? ` (${datos.revisionSector})` : ""
+          }, ¿desea crearla de forma independiente?`,
+          textoAceptar: "Sí, crearla",
+          textoCancelar: "No, agrupar",
+        });
+
+        if (!independiente) {
+          await avisar({
+            titulo: "Agrupar revisión",
+            texto: `Agregue este cliente al grupo de la revisión ${
+              datos.revisionSector || "existente"
+            }.`,
+          });
+          return;
+        }
+
+        ({ respuesta, datos } = await enviar({ crearIndependiente: true }));
+      }
 
       if (!respuesta.ok) {
         throw new Error(datos.mensaje || "No se pudo crear la nueva tarea");
@@ -86,6 +119,8 @@ function NuevaTarea({ tarea, onCerrar, onCreada }) {
           {guardando ? "Guardando..." : "Aceptar"}
         </button>
       </div>
+
+      {alerta}
     </div>
   );
 }

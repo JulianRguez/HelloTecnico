@@ -522,6 +522,20 @@
   opacity: 0.6;
   cursor: wait;
 }
+/* El técnico ya llamó al cliente (copió el teléfono) */
+.soporte-orden-select.llamado {
+  background: #dc2626;
+  border-color: #b91c1c;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.soporte-orden-select.llamado option {
+  background: #ffffff;
+  color: #172033;
+  font-weight: normal;
+}
+
 /* =========================================================
    GLOBO DE INFORMACIÓN DEL CLIENTE
    ========================================================= */

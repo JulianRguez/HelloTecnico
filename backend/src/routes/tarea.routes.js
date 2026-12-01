@@ -73,7 +73,20 @@ const MENSAJE_IP_REVISION =
   "La IP del router es obligatoria para una Revisión";
 
 const mensajeSector = (cliente) =>
-  `Ya hay una revisión pendiente en ese mismo sector (${cliente}). Debe agruparla.`;
+  `Ya hay una revisión pendiente en ese mismo sector (${cliente}). ¿Desea agruparla?`;
+
+/*
+  Respuesta cuando hay otra revisión en el mismo sector.
+  Ya no es obligatorio agrupar: el frontend pregunta al usuario y,
+  si decide no agrupar, reenvía la petición con
+  "crearIndependiente: true" para crearla de forma independiente.
+*/
+const responderSector = (res, existente) =>
+  res.status(409).json({
+    mensaje: mensajeSector(existente.cliente),
+    requiereConfirmacion: true,
+    revisionSector: existente.cliente,
+  });
 
 const prefijoSector = (ip) => {
   const coincidencia = String(ip ?? "")
@@ -110,14 +123,52 @@ const buscarRevisionDelSector = async (ips, excluirId = null) => {
 };
 
 /*
+  ============================================================
+  AVISO "EL TÉCNICO YA LLAMÓ"
+  Solo puede estar en rojo la tarea número 1 del técnico
+  (su primera tarea Pendiente según ordenTecnico).
+  ============================================================
+*/
+
+const obtenerPrimeraDelTecnico = (tecnicoId) =>
+  Tarea.findOne({
+    tecnico: tecnicoId,
+    estado: "Pendiente",
+    ordenTecnico: { $ne: null },
+  })
+    .sort({ ordenTecnico: 1 })
+    .select("_id");
+
+/*
+  Quita el aviso de todas las tareas del técnico que ya no son
+  la número 1. La nueva número 1 queda sin aviso (blanca) hasta
+  que el técnico vuelva a dar clic en "Copiar".
+*/
+const limpiarLlamadoTecnico = async (tecnicoId) => {
+  if (!tecnicoId) return;
+
+  const primera = await obtenerPrimeraDelTecnico(tecnicoId);
+
+  const filtro = { tecnico: tecnicoId, llamado: true };
+
+  if (primera) {
+    filtro._id = { $ne: primera._id };
+  }
+
+  await Tarea.updateMany(filtro, { $set: { llamado: false } });
+};
+
+/*
   CREAR TAREA
   POST /api/tareas
 */
 router.post("/", async (req, res) => {
   try {
     const cuerpo = { ...req.body };
+    const crearIndependiente = cuerpo.crearIndependiente === true;
+    delete cuerpo.crearIndependiente;
+    delete cuerpo.llamado;
 
-      
 
     /*
       ============================================================
@@ -208,10 +259,12 @@ router.post("/", async (req, res) => {
         ...(Array.isArray(cuerpo.grupo) ? cuerpo.grupo : []).map((c) => c.ip),
       ];
 
-      const existente = await buscarRevisionDelSector(ips);
+      const existente = crearIndependiente
+        ? null
+        : await buscarRevisionDelSector(ips);
 
       if (existente) {
-        return res.status(409).json({ mensaje: mensajeSector(existente.cliente) });
+        return responderSector(res, existente);
       }
     }
 
@@ -250,9 +303,12 @@ router.put("/:id", async (req, res) => {
 
     const cuerpo = { ...req.body };
 
-    // El creador y el marcado no se modifican desde la edición general
+    // El creador, el marcado y el llamado no se modifican desde la edición general
+    const crearIndependiente = cuerpo.crearIndependiente === true;
+    delete cuerpo.crearIndependiente;
     delete cuerpo.creador;
     delete cuerpo.marcado;
+    delete cuerpo.llamado;
 
         /*
       Tareas Realizadas / Canceladas (o Cerradas antiguas):
@@ -322,13 +378,15 @@ router.put("/:id", async (req, res) => {
         ? cuerpo.grupo
         : tareaActual.grupo || [];
 
-      const existente = await buscarRevisionDelSector(
-        [ipFinal, ...clientesGrupo.map((c) => c.ip)],
-        id
-      );
+      const existente = crearIndependiente
+        ? null
+        : await buscarRevisionDelSector(
+            [ipFinal, ...clientesGrupo.map((c) => c.ip)],
+            id
+          );
 
       if (existente) {
-        return res.status(409).json({ mensaje: mensajeSector(existente.cliente) });
+        return responderSector(res, existente);
       }
     }
 
@@ -451,6 +509,14 @@ router.put("/:id", async (req, res) => {
       delete cuerpo.ordenTecnico;
     }
 
+    // Si cambia el técnico o el estado, se reinicia el aviso de "ya llamó"
+    if (
+      cambioTecnico ||
+      (cuerpo.estado !== undefined && cuerpo.estado !== tareaActual.estado)
+    ) {
+      cuerpo.llamado = false;
+    }
+
     const tarea = await Tarea.findByIdAndUpdate(
       id,
       cuerpo,
@@ -459,6 +525,13 @@ router.put("/:id", async (req, res) => {
         runValidators: true,
       }
     ).populate("tecnico", "nombre perfil");
+
+    // Ajusta el aviso de "ya llamó" de los técnicos involucrados
+    await limpiarLlamadoTecnico(tecnicoAnterior);
+
+    if (tecnicoNuevo && tecnicoNuevo !== tecnicoAnterior) {
+      await limpiarLlamadoTecnico(tecnicoNuevo);
+    }
 
     notificarCambio("modificada", id);
 
@@ -635,6 +708,10 @@ router.put("/:id/orden", async (req, res) => {
     tarea.ordenTecnico = ordenTecnico;
 
     await tarea.save();
+
+    // Solo la tarea que quedó de número 1 puede conservar el aviso.
+    // Si la que estaba de 1 (en rojo) se corrió, deja de estar en rojo.
+    await limpiarLlamadoTecnico(tecnicoId);
 
     const tareaActualizada = await Tarea.findById(id).populate(
       "tecnico",
@@ -1337,6 +1414,57 @@ router.patch("/:id/marcado", async (req, res) => {
 });
 
 /*
+  EL TÉCNICO YA LLAMÓ AL CLIENTE
+  PATCH /api/tareas/:id/llamado
+  Se ejecuta cuando el técnico da clic en "Copiar" el teléfono.
+*/
+router.patch("/:id/llamado", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        mensaje: "El _id de la tarea no es válido"
+      });
+    }
+
+    const tareaActual = await Tarea.findById(id).select("tecnico");
+
+    if (!tareaActual) {
+      return res.status(404).json({
+        mensaje: "tarea no existe"
+      });
+    }
+
+    // Solo se marca si en este momento es la número 1 del técnico
+    const primera = tareaActual.tecnico
+      ? await obtenerPrimeraDelTecnico(tareaActual.tecnico)
+      : null;
+
+    if (!primera || String(primera._id) !== String(id)) {
+      return res.status(409).json({
+        mensaje: "Esta tarea ya no es la número 1 del técnico"
+      });
+    }
+
+    const tarea = await Tarea.findByIdAndUpdate(
+      id,
+      { $set: { llamado: true } },
+      { new: true }
+    ).populate("tecnico", "nombre perfil");
+
+    notificarCambio("llamado", id);
+
+    res.json(tarea);
+  } catch (error) {
+    res.status(400).json({
+      mensaje: "No se pudo marcar la llamada",
+      error: error.message
+    });
+  }
+});
+
+/*
   NUEVA TAREA SOBRE UN CLIENTE EXISTENTE
   PATCH /api/tareas/:id/nueva
   body: { accion, solicitud, vence }
@@ -1345,6 +1473,7 @@ router.patch("/:id/nueva", async (req, res) => {
   try {
     const { id } = req.params;
     const { accion, solicitud, vence } = req.body;
+    const crearIndependiente = req.body.crearIndependiente === true;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
@@ -1381,21 +1510,16 @@ router.patch("/:id/nueva", async (req, res) => {
       });
     }
 
-        if (accion === "Revision") {
-      if (!tareaActual.ip) {
-        return res.status(400).json({
-          mensaje:
-            "El cliente no tiene IP del router registrada, no se puede crear una Revisión",
-        });
-      }
-
+    // Revisión: se permite crear aunque el cliente no tenga IP.
+    // Solo se verifica el sector si hay alguna IP registrada.
+    if (accion === "Revision" && !crearIndependiente) {
       const existente = await buscarRevisionDelSector(
         [tareaActual.ip, ...(tareaActual.grupo || []).map((c) => c.ip)],
         id
       );
 
       if (existente) {
-        return res.status(409).json({ mensaje: mensajeSector(existente.cliente) });
+        return responderSector(res, existente);
       }
     }
 
@@ -1408,7 +1532,8 @@ router.patch("/:id/nueva", async (req, res) => {
           solicitud: fechaSolicitud,
           vence: fechaVence,
           tecnico: null,
-          ordenTecnico: null
+          ordenTecnico: null,
+          llamado: false
         },
         $push: {
           historial: "🔹🔹Nuevo Registro🔹🔹"

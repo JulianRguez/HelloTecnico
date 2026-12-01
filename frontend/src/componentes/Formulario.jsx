@@ -4,6 +4,7 @@ import "./Formulario.css";
 import Grupo from "./Grupo";
 import { calcularVence } from "../utils/fecha";
 import NuevaTarea from "./NuevaTarea";
+import useAlerta from "../hooks/useAlerta";
 const API_URL = import.meta.env.VITE_API_URL || "";
 
 const ESTADOS = ["Pendiente", "Realizado", "Cancelado", "Pospuesto", "Cerrado"];
@@ -78,6 +79,7 @@ function Formulario({ tarea, tecnicos = [], onGuardado, onCerrar }) {
   const [buscandoCliente, setBuscandoCliente] = useState(false);
   const [modalGrupo, setModalGrupo] = useState(false);
   const [modalNueva, setModalNueva] = useState(false);
+  const { alerta, confirmar, avisar } = useAlerta();
 
   const textoGrupo = (formulario.grupo ?? [])
     .map((cliente) => cliente.nombre?.split(" ")[0])
@@ -431,22 +433,55 @@ if (teniaGrupoOriginal && !clienteGuardar.startsWith("REVISION")) {
         ? `${API_URL}/api/tareas/${tareaActiva._id}`
         : `${API_URL}/api/tareas`;
 
-      const respuesta = await fetch(url, {
-        method: editar ? "PUT" : "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(cuerpo),
-      });
+      const enviar = async (cuerpoEnviar) => {
+        const respuestaEnvio = await fetch(url, {
+          method: editar ? "PUT" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(cuerpoEnviar),
+        });
 
-      const texto = await respuesta.text();
+        const textoEnvio = await respuestaEnvio.text();
 
-      let datos = {};
+        let datosEnvio = {};
 
-      try {
-        datos = texto ? JSON.parse(texto) : {};
-      } catch {
-        datos = {};
+        try {
+          datosEnvio = textoEnvio ? JSON.parse(textoEnvio) : {};
+        } catch {
+          datosEnvio = {};
+        }
+
+        return { respuesta: respuestaEnvio, datos: datosEnvio };
+      };
+
+      let { respuesta, datos } = await enviar(cuerpo);
+
+      // Revisión en el mismo sector: agrupar ya no es obligatorio
+      if (respuesta.status === 409 && datos.requiereConfirmacion) {
+        const independiente = await confirmar({
+          titulo: "Revisión en el mismo sector",
+          texto: `Ya hay una revisión pendiente en ese mismo sector${
+            datos.revisionSector ? ` (${datos.revisionSector})` : ""
+          }, ¿desea crearla de forma independiente?`,
+          textoAceptar: "Sí, crearla",
+          textoCancelar: "No, agrupar",
+        });
+
+        if (!independiente) {
+          await avisar({
+            titulo: "Agrupar revisión",
+            texto: `Agregue este cliente al grupo de la revisión ${
+              datos.revisionSector || "existente"
+            }.`,
+          });
+          return;
+        }
+
+        ({ respuesta, datos } = await enviar({
+          ...cuerpo,
+          crearIndependiente: true,
+        }));
       }
 
       if (!respuesta.ok) {
@@ -809,6 +844,8 @@ if (teniaGrupoOriginal && !clienteGuardar.startsWith("REVISION")) {
     </div>
   </div>
 )}
+
+      {alerta}
     </>
   );
 }

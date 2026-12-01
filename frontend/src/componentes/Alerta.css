@@ -1,0 +1,93 @@
+/* Fondo oscuro */
+.alerta-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 32, 51, 0.45);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10000; /* por encima de los modales y tooltips */
+}
+
+/* Modal */
+.alerta-modal {
+  background: #ffffff;
+  padding: 20px 24px;
+  width: 85%;
+  max-width: 380px;
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  animation: alertaZoomIn 0.18s ease-out;
+}
+
+/* Header (icono + título) */
+.alerta-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alerta-icon {
+  color: #2563eb; /* azul del proyecto */
+  flex-shrink: 0;
+}
+
+.alerta-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: bold;
+  color: #172033;
+}
+
+/* Texto del mensaje */
+.alerta-text {
+  margin: 14px 0 20px 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  color: #475569;
+}
+
+/* Botones */
+.alerta-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.alerta-btn {
+  background: #2563eb;
+  color: #ffffff;
+  padding: 10px 26px;
+  border-radius: 8px;
+  font-size: 1rem;
+  cursor: pointer;
+  border: 1px solid #2563eb;
+}
+
+.alerta-btn:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.alerta-btn-sec {
+  background: transparent;
+  color: #667085;
+  border: 1px solid #d0d5dd;
+}
+
+.alerta-btn-sec:hover {
+  background: #eff6ff;
+  border-color: #bfd8f2;
+  color: #1e40af;
+}
+
+@keyframes alertaZoomIn {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}

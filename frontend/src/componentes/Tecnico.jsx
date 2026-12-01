@@ -102,6 +102,31 @@ function Tecnico() {
     }
   };
 
+  /*
+    Copia un teléfono y avisa al administrador que el técnico
+    ya llamó al cliente de la tarea actual (número 1).
+  */
+  const copiarTelefono = async (texto) => {
+    await copiar(texto);
+
+    if (!texto || !tareaSiguiente?._id) return;
+
+    try {
+      const respuesta = await fetch(
+        `${API_URL}/api/tareas/${tareaSiguiente._id}/llamado`,
+        { method: "PATCH" },
+      );
+
+      if (respuesta.ok) {
+        setTareaSiguiente((actual) =>
+          actual ? { ...actual, llamado: true } : actual,
+        );
+      }
+    } catch (error) {
+      console.error("No se pudo registrar la llamada:", error);
+    }
+  };
+
   const alternarRealizado = async (cliente) => {
   if (!tareaSiguiente?._id || !cliente._id) return;
 
@@ -231,7 +256,7 @@ function Tecnico() {
           <button
             type="button"
             className="tecnico-grupo-dato"
-            onClick={() => copiar(cliente.telefono)}
+            onClick={() => copiarTelefono(cliente.telefono)}
           >
             {cliente.telefono}
           </button>
@@ -267,7 +292,7 @@ function Tecnico() {
                     type="button"
                     className="tecnico-copiar"
                     onClick={() =>
-                      copiar(
+                      copiarTelefono(
                         tareaSiguiente.cliente +
                           ", " +
                           tareaSiguiente.direccion +
@@ -307,7 +332,7 @@ function Tecnico() {
                       <button
                         type="button"
                         className="tecnico-copiar"
-                        onClick={() => copiar(tareaSiguiente.telefono)}
+                        onClick={() => copiarTelefono(tareaSiguiente.telefono)}
                       >
                         Copiar
                       </button>
@@ -327,7 +352,7 @@ function Tecnico() {
                       <button
                         type="button"
                         className="tecnico-copiar"
-                        onClick={() => copiar(tareaSiguiente.telefono2)}
+                        onClick={() => copiarTelefono(tareaSiguiente.telefono2)}
                       >
                         Copiar
                       </button>

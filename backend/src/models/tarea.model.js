@@ -191,6 +191,12 @@ const tareaSchema = new mongoose.Schema(
       default: false,
     },
 
+    // true cuando el técnico copió el teléfono (ya llamó al cliente)
+    llamado: {
+      type: Boolean,
+      default: false,
+    },
+
     creador: {
       type: String,
       default: "",

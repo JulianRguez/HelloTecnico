@@ -4,6 +4,7 @@ import useInactividad from "../hooks/useInactividad";
 import { Star, Pencil } from "lucide-react";
 import Formulario from "./Formulario";
 import Grupo from "./Grupo";
+import useAlerta from "../hooks/useAlerta";
 import "./Soporte.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
@@ -166,6 +167,7 @@ const obtenerEstiloTecnico = (tecnicoId, tecnicos) => {
 function Soporte() {
   const usuario = JSON.parse(sessionStorage.getItem("usuario"));
   const navigate = useNavigate();
+  const { alerta, confirmar, avisar } = useAlerta();
 
   const [tareas, setTareas] = useState([]);
   const [todasLasTareas, setTodasLasTareas] = useState([]);
@@ -275,21 +277,19 @@ function Soporte() {
 }, []);
 
   const tareasFiltradas = useMemo(() => {
-    let resultado = tareas.filter(
-      (tarea) => estadosSeleccionados[tarea.estado],
-    );
-
+    // Con búsqueda: se busca en TODOS los registros, sin importar
+    // los estados chuleados. Sin búsqueda: se respeta el filtro.
     if (busqueda.length > 5) {
       const texto = busqueda.toLowerCase();
 
-      resultado = resultado.filter((tarea) =>
+      return tareas.filter((tarea) =>
         String(tarea.cliente || "")
           .toLowerCase()
           .includes(texto),
       );
     }
 
-    return resultado;
+    return tareas.filter((tarea) => estadosSeleccionados[tarea.estado]);
   }, [tareas, estadosSeleccionados, busqueda]);
 
       const eliminarTarea = async (tarea) => {
@@ -805,6 +805,43 @@ const alternarMarcado = async (tarea) => {
       return;
     }
 
+    // Si el técnico ya llamó al cliente de su número 1, se pide
+    // confirmación antes de sacarlo de esa posición, ya sea moviéndolo
+    // a él o poniendo otra tarea delante. Si responde que no, todo
+    // queda como estaba.
+    const tareaOrden = todasLasTareas.find((item) => item._id === tareaId);
+
+    if (tareaOrden && orden !== tareaOrden.ordenTecnico) {
+      const tecnicoId = tareaOrden.tecnico?._id;
+
+      if (tareaOrden.llamado) {
+        const acepta = await confirmar({
+          titulo: "Cambiar posición",
+          texto: `El técnico ya llamó a ${tareaOrden.cliente}. ¿Desea moverlo a la posición ${orden}?`,
+          textoAceptar: "Mover",
+        });
+
+        if (!acepta) return;
+      } else {
+        const tareaLlamada = todasLasTareas.find(
+          (item) =>
+            item._id !== tareaId &&
+            item.llamado &&
+            item.tecnico?._id === tecnicoId,
+        );
+
+        if (tareaLlamada && orden <= tareaLlamada.ordenTecnico) {
+          const acepta = await confirmar({
+            titulo: "Cambiar posición",
+            texto: `El técnico ya llamó a ${tareaLlamada.cliente} (su número 1). ¿Desea poner a ${tareaOrden.cliente} en la posición ${orden}?`,
+            textoAceptar: "Mover",
+          });
+
+          if (!acepta) return;
+        }
+      }
+    }
+
     try {
       setActualizandoOrden(true);
 
@@ -827,7 +864,10 @@ const alternarMarcado = async (tarea) => {
       await cargarTareas();
     } catch (error) {
       console.error("Error cambiando orden:", error);
-      alert(error.message);
+      avisar({
+        titulo: "No se pudo cambiar la posición",
+        texto: error.message,
+      });
     } finally {
       setActualizandoOrden(false);
     }
@@ -1090,7 +1130,14 @@ const alternarMarcado = async (tarea) => {
                           cambiarOrdenTecnico(tarea._id, e.target.value)
                         }
                         disabled={actualizandoOrden}
-                        className="soporte-orden-select"
+                        className={`soporte-orden-select ${
+                          tarea.llamado ? "llamado" : ""
+                        }`}
+                        title={
+                          tarea.llamado
+                            ? "El técnico ya llamó a este cliente"
+                            : undefined
+                        }
                       >
                         {Array.from(
                           {
@@ -1306,6 +1353,7 @@ const alternarMarcado = async (tarea) => {
   </div>
 )}
 
+      {alerta}
     </main>
   );
 }
