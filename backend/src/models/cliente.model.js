@@ -7,7 +7,7 @@ import { errorDocumento } from "../utils/documento.js";
   ------------------------------------------------------------
   - Datos generales del cliente (persona o empresa).
   - Procesos (historial) y otros cobros. Las tareas están en la
-    colección "tareas", ligadas al cliente.
+    colección "tareas_clientes", ligadas al cliente.
   - Uno o varios servicios, cada uno con su plan, facturación,
     equipos y pagos.
 
@@ -83,7 +83,7 @@ const puertoOpcional = {
 };
 
 /* ------------------------ Acciones ------------------------ */
-// Las tareas viven en la colección "tareas", ligadas al cliente (clienteId)
+// Las tareas viven en la colección "tareas_clientes", ligadas al cliente (clienteId)
 
 const ACCIONES = [
   "Instalacion",

@@ -246,6 +246,10 @@ tareaSchema.index({
   estado: 1
 });
 
-const Tarea = mongoose.model("Tarea", tareaSchema);
+/*
+  Las tareas de la plataforma van en "tareas_clientes".
+  La colección "tareas" quedó como archivo del Excel: la plataforma no la lee ni la cambia.
+*/
+const Tarea = mongoose.model("Tarea", tareaSchema, "tareas_clientes");
 
 export default Tarea;
