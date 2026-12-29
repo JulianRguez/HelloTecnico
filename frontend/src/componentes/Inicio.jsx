@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { guardarSesionTecnico, sesionTecnico } from "../utils/rutaTecnico";
 import { Wrench } from "lucide-react";
 import "./Inicio.css";
 
@@ -11,6 +12,15 @@ function Inicio() {
   const [cargando, setCargando] = useState(false);
 
   const navigate = useNavigate();
+
+  // El técnico no pierde la sesión al cerrar el navegador: entra directo
+  useEffect(() => {
+    const tecnico = sesionTecnico();
+    if (tecnico) {
+      sessionStorage.setItem("usuario", JSON.stringify(tecnico));
+      navigate("/tecnico", { replace: true });
+    }
+  }, [navigate]);
 
   const ingresar = async (e) => {
     e.preventDefault();
@@ -32,7 +42,9 @@ function Inicio() {
       const datos = await respuesta.json();
 
       if (!respuesta.ok) {
-        setMensaje("El usuario asociado a esa contraseña no existe");
+        // TEMPORAL: mientras se migra a la plataforma. Antes:
+        // setMensaje("El usuario asociado a esa contraseña no existe");
+        setMensaje("PLATAFORMA EN MANTENIMIENTO");
         return;
       }
 
@@ -47,12 +59,18 @@ function Inicio() {
       );
 
       if (datos.perfil === "Tecnico") {
+        guardarSesionTecnico({
+          _id: datos._id,
+          nombre: datos.nombre,
+          perfil: datos.perfil,
+          tareas: datos.tareas,
+        });
         navigate("/tecnico");
         return;
       }
 
       if (datos.perfil === "Soporte") {
-        navigate("/soporte");
+        navigate("/clientes"); // Soporte inicia en Clientes; desde ahí va a Tareas
         return;
       }
 

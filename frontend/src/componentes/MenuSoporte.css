@@ -1,0 +1,221 @@
+/* Menú de Soporte (Clientes, Tareas, Caja Diaria, Reportes, Suspensión) */
+.menu-soporte {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.menu-soporte h1 {
+  margin: 0 0 4px;
+}
+
+.menu-soporte p {
+  margin: 0;
+  color: #667085;
+}
+
+.menu-soporte-botones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.menu-boton,
+.menu-soporte-botones > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #344054;
+  font: inherit;
+  font-size: 0.95rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu-boton:hover {
+  background: #f8fafc;
+}
+
+/* Pantalla actual */
+.menu-boton.activo {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.menu-soporte-botones > button.boton-primario {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+/* Pantallas que antes eran ventanas: ahora ocupan la página */
+.pagina-soporte {
+  min-height: 100vh;
+  padding: 24px;
+  background: #ffffff;
+  color: #172033;
+  box-sizing: border-box;
+}
+
+.pagina-panel {
+  padding: 20px 22px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.pagina-panel.angosta {
+  max-width: 720px;
+}
+
+.pagina-panel.clave {
+  max-width: 380px;
+  margin: 40px auto;
+}
+
+/* ---------- Caja Diaria: caja a la izquierda, herramientas a la derecha ---------- */
+.caja-pagina {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.caja-pagina > .pagina-panel.angosta {
+  flex: 1 1 520px;
+}
+
+.herramientas-caja {
+  flex: 0 0 320px;
+  margin-left: auto;
+  margin-right: 16px; /* separado del borde derecho de la pantalla */
+  border-color: #c3cad5; /* borde un poco más oscuro */
+}
+
+.herramientas-caja .rep-pestanas {
+  margin-bottom: 14px;
+}
+
+/* Calculadora */
+.calc-pantalla {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+
+.calc-pantalla small {
+  min-height: 1.1em;
+  color: #667085;
+}
+
+.calc-pantalla strong {
+  font-size: 1.8rem;
+  word-break: break-all;
+}
+
+.calc-teclas {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.calc-teclas button {
+  padding: 12px 0;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.calc-teclas button:hover {
+  background: #f8fafc;
+}
+
+.calc-teclas .calc-op {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.calc-teclas .calc-limpiar {
+  color: #b42318;
+}
+
+.calc-teclas .calc-igual {
+  grid-row: span 2;
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.calc-teclas .calc-cero {
+  grid-column: span 2;
+}
+
+/* Billetes */
+.billetes-fila {
+  display: grid;
+  grid-template-columns: 80px 80px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.billetes-fila input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  text-align: right;
+}
+
+.billetes-fila b {
+  text-align: right;
+  color: #475569;
+  font-weight: 500;
+}
+
+.billetes-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 2px solid #e4e7ec;
+}
+
+.billetes-total strong {
+  font-size: 1.5rem;
+  color: #047857;
+}
+
+.billetes-limpiar {
+  margin-top: 10px;
+  width: 100%;
+  padding: 8px;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Salir: al final del menú */
+.menu-soporte-botones .menu-salir {
+  margin-left: auto;
+  color: #b42318;
+}

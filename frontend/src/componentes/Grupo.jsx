@@ -101,7 +101,7 @@ function Grupo({ grupo = [], tareaId, onGuardarGrupo, onDescartar }) {
   }
 
   // --------------------------------------------------
-  // BUSCAR CLIENTE EN EXCEL
+  // BUSCAR CLIENTE EN LA BASE DE CLIENTES
   // --------------------------------------------------
 
   const buscarCliente = async () => {
@@ -119,28 +119,28 @@ function Grupo({ grupo = [], tareaId, onGuardarGrupo, onDescartar }) {
     setBuscandoCliente(true);
 
     try {
+      // Busca en los clientes de la base de datos (ya no en Google Sheets)
       const respuesta = await fetch(
-        `${API_URL}/api/tareas/cliente-excel/${encodeURIComponent(
-          nombreBuscado,
-        )}`,
+        `${API_URL}/api/clientes?q=${encodeURIComponent(nombreBuscado)}`,
       );
 
-      if (respuesta.ok) {
-        const datosExcel = await respuesta.json();
-
-        setNombre(nombreBuscado);
-        setTelefono(datosExcel.telefono ?? "");
-        setIp(datosExcel.ip ?? "");
-
+      if (!respuesta.ok) {
+        setError("No se pudo buscar el cliente");
         return;
       }
 
-      if (respuesta.status === 404) {
-        setError("Cliente no encontrado en el Excel");
+      const lista = await respuesta.json();
+      const texto = nombreBuscado.toUpperCase();
+      const encontrado = lista.find((c) => c.name === texto) || (lista.length === 1 ? lista[0] : null);
+
+      if (!encontrado) {
+        setError(lista.length > 1 ? "Hay varios clientes con ese nombre, escríbalo completo" : "Cliente no encontrado");
         return;
       }
 
-      setError("No se pudo buscar el cliente en Google Sheets");
+      setNombre(encontrado.name);
+      setTelefono(encontrado.phones?.[0] ?? "");
+      setIp(encontrado.services?.[0]?.ip ?? "");
     } catch (error) {
       console.error("Error buscando cliente:", error);
       setError("No se pudo realizar la búsqueda del cliente");
@@ -276,9 +276,9 @@ function Grupo({ grupo = [], tareaId, onGuardarGrupo, onDescartar }) {
               onClick={buscarCliente}
               disabled={!nombreValido || buscandoCliente}
               title={
-                buscandoCliente ? "Buscando..." : "Buscar cliente en Excel"
+                buscandoCliente ? "Buscando..." : "Buscar cliente"
               }
-              aria-label="Buscar cliente en Excel"
+              aria-label="Buscar cliente"
             >
               <Search size={18} />
             </button>

@@ -1,8 +1,6 @@
 import { useState } from "react";
 import "./Finalizar.css";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
-
 const ESTADOS = ["Pendiente", "Pospuesto", "Realizado"];
 
 const NOTAS_RAPIDAS = [
@@ -38,7 +36,12 @@ const NOTAS_RAPIDAS = [
   },
 ];
 
-function Finalizar({ tarea, onCerrar, onFinalizado }) {
+/*
+  Formulario para finalizar la tarea #1.
+  onTerminar({ estado, nota }) la envía al servidor o, sin conexión,
+  la deja guardada en el celular para enviarla después.
+*/
+function Finalizar({ tarea, onCerrar, onTerminar }) {
   const [estado, setEstado] = useState("Pendiente");
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -91,59 +94,11 @@ function Finalizar({ tarea, onCerrar, onFinalizado }) {
       setGuardando(true);
       setMensaje("");
 
-      // Agregar nota al historial
-      const respuestaHistorial = await fetch(
-        `${API_URL}/api/tareas/${tarea._id}/historial`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            historial: notaLimpia,
-            tecnico: tarea.tecnico?.nombre || "Técnico no identificado",
-          }),
-        },
-      );
-
-      const textoHistorial = await respuestaHistorial.text();
-
-      if (!respuestaHistorial.ok) {
-        throw new Error(
-          `Error al actualizar historial: ${respuestaHistorial.status}`,
-        );
-      }
-
-      // Actualizar estado
-      const respuestaEstado = await fetch(
-        `${API_URL}/api/tareas/${tarea._id}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            estado,
-            tecnico: null,
-          }),
-        },
-      );
-
-      const textoEstado = await respuestaEstado.text();
-
-      if (!respuestaEstado.ok) {
-        throw new Error(
-          `Error al actualizar estado: ${respuestaEstado.status}`,
-        );
-      }
-
-      // Cerrar modal y cargar nuevamente las tareas
-      onFinalizado();
+      // Tecnico se encarga de enviarla (o guardarla si no hay conexión)
+      await onTerminar({ estado, nota: notaLimpia });
     } catch (error) {
       console.error("Error al finalizar tarea:", error);
-
       setMensaje(error.message || "No se pudo finalizar la tarea");
-    } finally {
       setGuardando(false);
     }
   };

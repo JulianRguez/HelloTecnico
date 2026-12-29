@@ -409,7 +409,6 @@ if (teniaGrupoOriginal && !clienteGuardar.startsWith("REVISION")) {
       const cuerpo = {
         doc: formulario.doc === "" ? undefined : Number(formulario.doc),
         cliente: clienteGuardar,
-        cliente: clienteGuardar,
         estado: formulario.estado,
         accion: formulario.accion,
         direccion: formulario.direccion,

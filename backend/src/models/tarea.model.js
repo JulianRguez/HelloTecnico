@@ -7,6 +7,53 @@ const tareaSchema = new mongoose.Schema(
       required: false
     },
 
+    // Cliente y servicio a los que pertenece la tarea.
+    // Los datos de abajo (cliente, dirección, zona, teléfonos, IP, plan,
+    // debe/valor) se llenan desde el cliente y se muestran en vivo.
+    clienteId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Cliente",
+      default: null
+    },
+
+    servicioId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null
+    },
+
+    // Cobro que el técnico debe recoger (ej: costo de instalación)
+    otroCobro: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null
+    },
+
+    // "Pedir IP": el técnico (con esta tarea como #1) pide a Soporte
+    // los datos de red. Soporte los llena en un modal obligatorio.
+    solicitudIp: {
+      estado: { type: String, enum: [null, "Pendiente", "Resuelta"], default: null },
+      tecnico: { type: String, default: "" },
+      // Respuesta del técnico a "¿A qué nodo se debe agregar?"
+      nota: { type: String, default: "", trim: true, maxlength: 50 },
+      // MAC que envía el técnico (router y, en ANTENA, la antena)
+      mac: { type: String, default: "" },
+      antena_mac: { type: String, default: "" },
+      fecha: { type: Date, default: null },
+      resueltaPor: { type: String, default: "" },
+      // Nota de Soporte para el técnico (ej: "la clave de la sectorial es ...").
+      // Es temporal: vive con la tarea y se va cuando la tarea se cierra.
+      respuesta: { type: String, default: "", trim: true, maxlength: 100 },
+      fechaResuelta: { type: Date, default: null }
+    },
+
+    // Traslado: dirección a la que se pasa el servicio. Al quedar
+    // "Realizado" reemplaza la dirección del servicio.
+    direccionNueva: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 32
+    },
+
     cliente: {
       type: String,
       required: true,
@@ -45,31 +92,20 @@ const tareaSchema = new mongoose.Schema(
 
     direccion: {
       type: String,
-      required: true,
+      default: "",
       trim: true
     },
 
+    // Zona del catálogo de red (la del servicio del cliente)
     zona: {
-  type: String,
-  required: true,
-  enum: [
-    "Antioquia",
-    "Paso",
-    "San Nicolas",
-    "Filadelfia",
-    "Tunal",
-    "San Jeronimo",
-    "Piñones",
-    "Llanadas",
-    "Quebrada Seca",
-    "Sucre",
-    "Liborina"
-  ]
+      type: String,
+      default: "",
+      trim: true
     },
 
     telefono: {
   type: String,
-  required: true,
+  required: false,
   minlength: 7,
   maxlength: 15
     },
@@ -229,6 +265,14 @@ tareaSchema.index({
   estado: 1,
   accion: 1,
   vence: 1
+});
+
+/*
+  Índice para las tareas de un cliente.
+*/
+tareaSchema.index({
+  clienteId: 1,
+  estado: 1
 });
 
 const Tarea = mongoose.model("Tarea", tareaSchema);

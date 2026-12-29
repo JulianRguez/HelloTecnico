@@ -23,9 +23,10 @@ router.get("/", (req, res) => {
 
   clientes.add(res);
 
-  // Latido cada 25 s para que proxies/hosting no cierren la conexión inactiva
+  // Latido cada 25 s: evita que proxies/hosting cierren la conexión y
+  // le permite al celular del técnico saber que sigue conectado
   const latido = setInterval(() => {
-    res.write(": ping\n\n");
+    res.write("event: latido\ndata: {}\n\n");
   }, 25000);
 
   req.on("close", () => {

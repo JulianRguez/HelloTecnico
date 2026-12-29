@@ -595,3 +595,81 @@
   text-align: center;
   text-align-last: center;
 }
+/* Valor y Detalle editables en la tabla */
+.valor-tarea {
+  width: 90px;
+  padding: 4px 6px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.detalle-tarea {
+  width: 100%;
+  min-width: 140px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+}
+
+.detalle-tarea:hover,
+.detalle-tarea:focus {
+  border-color: #d0d5dd;
+  background: #fff;
+}
+
+/* =========================================================
+   TEMPORAL (migración por Core): tareas del Excel
+   Se quita al pasar el último Core.
+   ========================================================= */
+.boton-tarea-excel {
+  padding: 8px 14px;
+  border: 1px solid #15803d;
+  border-radius: 8px;
+  background: #f0fdf4;
+  color: #166534;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.boton-tarea-excel:hover {
+  background: #dcfce7;
+}
+
+.etiqueta-excel {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 0.7rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+/*
+  Revisiones de la plataforma del mismo nodo (una sola parada):
+  el primero lleva la etiqueta "+N en NODO" y los demás van debajo
+  con sangría y ↳.
+*/
+.cliente-celda .etiqueta-grupo {
+  margin-left: 10px;
+  font-size: 0.75rem;
+  color: #6b7280;
+  vertical-align: middle;
+}
+
+.tabla-tareas .fila-en-grupo-hijo td:first-child {
+  padding-left: 22px;
+  color: #6b7280;
+}
+
+.tabla-tareas .fila-en-grupo-hijo td:first-child::before {
+  content: "↳";
+  margin-right: 4px;
+  color: #6b7280;
+}

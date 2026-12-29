@@ -18,7 +18,7 @@ const usuarioSchema = new mongoose.Schema(
     perfil: {
       type: String,
       required: true,
-      enum: ["Tecnico", "Soporte"]
+      enum: ["Tecnico", "Soporte", "admin"]
     }
   },
   {

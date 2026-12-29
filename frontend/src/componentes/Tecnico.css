@@ -485,3 +485,168 @@
 .tecnico-grupo-dato:active {
   transform: none;
 }
+
+/* Pedir IP */
+.tecnico-pedir-ip {
+  margin-top: 12px;
+}
+
+.tecnico-boton-ip {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tecnico-esperando-ip {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef3c7;
+  color: #92400e;
+  font-weight: 600;
+  text-align: center;
+}
+
+.tecnico-datos-red {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 14px;
+}
+
+.tecnico-nota-ip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eff6ff;
+}
+
+.tecnico-nota-ip label {
+  font-weight: 600;
+}
+
+.tecnico-nota-ip input {
+  padding: 10px;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+.tecnico-nota-ip small {
+  align-self: flex-end;
+  color: #64748b;
+}
+
+.tecnico-nota-ip h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.tecnico-enviar-ip {
+  padding: 12px;
+  border: 1px solid #93c5fd;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1d4ed8;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tecnico-enviar-ip:disabled {
+  color: #94a3b8;
+  border-color: #cbd5e1;
+  cursor: default;
+}
+
+.tecnico-nota-soporte {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #fef9c3;
+  color: #713f12;
+  font-weight: 600;
+}
+
+/* Estado de la conexión: franja discreta abajo */
+.tecnico {
+  padding-bottom: 44px;
+}
+
+.tecnico-conexion {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  padding: 6px 12px;
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.tecnico-conexion.en-linea {
+  background: #ecfdf5;
+  color: #047857;
+  border-top: 1px solid #a7f3d0;
+}
+
+.tecnico-conexion.sin-linea {
+  background: #fff7ed;
+  color: #9a3412;
+  border-top: 1px solid #fed7aa;
+}
+
+/* Revisiones del mismo sector: una sola parada */
+.tecnico-parada-sector {
+  margin: -4px 0 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.tecnico-companeros {
+  margin: 12px 0 18px;
+  padding: 12px;
+  border: 1px solid #c7d2fe;
+  border-radius: 10px;
+  background: #f8faff;
+}
+
+.tecnico-companeros h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  color: #3730a3;
+}
+
+.tecnico-companero {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid #e0e7ff;
+  font-size: 0.9rem;
+}
+
+.tecnico-companero:first-of-type {
+  border-top: none;
+}
+
+.tecnico-companero em {
+  color: #b45309;
+  font-size: 0.8rem;
+}

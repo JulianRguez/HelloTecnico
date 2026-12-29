@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, Navigate } from "react-router-dom";
-import useInactividad from "../hooks/useInactividad";
-import { Star, Pencil } from "lucide-react";
-import Formulario from "./Formulario";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { Navigate } from "react-router-dom";
+import MenuSoporte from "./MenuSoporte";
+import { Star } from "lucide-react";
 import Grupo from "./Grupo";
+import FechaInstalacionModal from "./FechaInstalacionModal";
+// TEMPORAL (migración por Core): formulario de tareas del Excel. Se quita al pasar el último Core.
+import Formulario from "./Formulario";
 import useAlerta from "../hooks/useAlerta";
+import { agruparPorSector, esRevisionPlataforma, paradasDe, sectorDeIp } from "../utils/sectorRevision";
 import "./Soporte.css";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
@@ -70,8 +73,18 @@ const PALETA_DEFAULT = ["#b8c2be", "#c7cecb", "#d5dbd9", "#e3e7e5", "#f0f3f2"];
    OBTENER PALETA DE UNA ZONA
    ========================================================= */
 
+// Zonas del catálogo de red sin paleta propia: se les asigna una fija
+// según su nombre, para que cada zona conserve siempre el mismo color.
+const PALETAS_DISPONIBLES = Object.values(PALETAS_ZONA);
+
 const obtenerPaletaZona = (zona) => {
-  return PALETAS_ZONA[zona] || PALETA_DEFAULT;
+  if (PALETAS_ZONA[zona]) return PALETAS_ZONA[zona];
+  if (!zona) return PALETA_DEFAULT;
+
+  let hash = 0;
+  for (const letra of String(zona)) hash = (hash * 31 + letra.charCodeAt(0)) >>> 0;
+
+  return PALETAS_DISPONIBLES[hash % PALETAS_DISPONIBLES.length] || PALETA_DEFAULT;
 };
 
 /* =========================================================
@@ -166,8 +179,11 @@ const obtenerEstiloTecnico = (tecnicoId, tecnicos) => {
 
 function Soporte() {
   const usuario = JSON.parse(sessionStorage.getItem("usuario"));
-  const navigate = useNavigate();
   const { alerta, confirmar, avisar } = useAlerta();
+  // Instalación de un cliente marcada Realizado: se pregunta desde cuándo factura
+  const [instalacion, setInstalacion] = useState(null);
+  // TEMPORAL: tarea del Excel abierta en el formulario ("nueva" o la tarea a editar)
+  const [tareaExcel, setTareaExcel] = useState(null);
 
   const [tareas, setTareas] = useState([]);
   const [todasLasTareas, setTodasLasTareas] = useState([]);
@@ -184,27 +200,35 @@ function Soporte() {
     Pospuesto: true,
     Cerrado: false,
   });
-  const [modalFormulario, setModalFormulario] = useState(false);
-  const [tareaEditar, setTareaEditar] = useState(null);
   const [modalGrupo, setModalGrupo] = useState(false);
   const [tareaGrupo, setTareaGrupo] = useState(null);
   const [clienteTooltip, setClienteTooltip] = useState(null);
+  const [valorEditando, setValorEditando] = useState({}); // Valor de tareas de cliente: { [id]: texto }
+  const [detalleEditando, setDetalleEditando] = useState({}); // Detalle: { [id]: texto }
   // Cierra la sesión tras 5 minutos sin interacción
-  useInactividad(30, () => {
-    sessionStorage.removeItem("usuario");
-    navigate("/", { replace: true });
-  });
+  if (usuario?.perfil === "Tecnico") return <Navigate to="/tecnico" replace />;
   if (!usuario || usuario.perfil !== "Soporte") {
     return <Navigate to="/" replace />;
   }
 
-  const cantidadTareasPorTecnico = todasLasTareas.reduce((conteo, tarea) => {
-    if (tarea.tecnico?._id) {
-      conteo[tarea.tecnico._id] = (conteo[tarea.tecnico._id] || 0) + 1;
+  /*
+    Paradas de cada técnico: las revisiones del mismo sector son UNA sola
+    parada (una sola posición en la lista #). { [tareaId]: { numero, total } }
+  */
+  const paradaDe = useMemo(() => {
+    const porTecnico = {};
+    for (const tarea of todasLasTareas) {
+      if (tarea.tecnico?._id && tarea.ordenTecnico != null) (porTecnico[tarea.tecnico._id] ||= []).push(tarea);
     }
-
-    return conteo;
-  }, {});
+    const info = {};
+    for (const lista of Object.values(porTecnico)) {
+      const paradas = paradasDe([...lista].sort((a, b) => a.ordenTecnico - b.ordenTecnico));
+      paradas.forEach((parada, i) => {
+        for (const tarea of parada) info[tarea._id] = { numero: i + 1, total: paradas.length };
+      });
+    }
+    return info;
+  }, [todasLasTareas]);
 
   const cargarTareas = async (silencioso = false) => {
   try {
@@ -292,11 +316,39 @@ function Soporte() {
     return tareas.filter((tarea) => estadosSeleccionados[tarea.estado]);
   }, [tareas, estadosSeleccionados, busqueda]);
 
+  /*
+    Revisiones de clientes de la plataforma del mismo sector (172.21.12.x):
+    cada cliente tiene la suya, pero se muestran juntas y se asignan al
+    mismo técnico como una sola parada.
+  */
+  const tareasMostradas = useMemo(() => agruparPorSector(tareasFiltradas), [tareasFiltradas]);
+
+  const gruposSector = useMemo(() => {
+    const porSector = {};
+    const nodoDe = {}; // nombre del nodo (el mismo para todo el rango de IP)
+    for (const tarea of tareasMostradas) {
+      const sector = esRevisionPlataforma(tarea) ? sectorDeIp(tarea.ip) : "";
+      if (!sector) continue;
+      (porSector[sector] ||= []).push(tarea._id);
+      nodoDe[sector] ||= tarea.red?.nodo_nap || "";
+    }
+    const info = {};
+    for (const [sector, ids] of Object.entries(porSector)) {
+      if (ids.length < 2) continue;
+      const nombre = nodoDe[sector] || `${sector}.x`;
+      ids.forEach((id, indice) => {
+        info[id] = { sector, nombre, indice, total: ids.length, ids };
+      });
+    }
+    return info;
+  }, [tareasMostradas]);
+
       const eliminarTarea = async (tarea) => {
       try {
-        const respuesta = await fetch(`${API_URL}/api/tareas/${tarea._id}`, {
-          method: "DELETE",
-        });
+        const respuesta = await fetch(
+          `${API_URL}/api/tareas/${tarea._id}?autor=${encodeURIComponent(usuario.nombre)}`,
+          { method: "DELETE" },
+        );
 
         const datos = await respuesta.json();
 
@@ -320,6 +372,15 @@ function Soporte() {
       await eliminarTarea(tarea);
       return;
     }
+    if (nuevoEstado === "Realizado" && tarea.accion === "Instalacion" && tarea.clienteId) {
+      setInstalacion(tarea);
+      return;
+    }
+    await enviarEstado(tarea, nuevoEstado);
+  };
+
+  // Devuelve el mensaje de error (o null si quedó bien)
+  const enviarEstado = async (tarea, nuevoEstado, extra = {}) => {
     try {
       const respuesta = await fetch(`${API_URL}/api/tareas/${tarea._id}`, {
         method: "PUT",
@@ -330,21 +391,34 @@ function Soporte() {
           estado: nuevoEstado,
           tecnico:
             nuevoEstado === "Pendiente" ? tarea.tecnico?._id || null : null,
+          autor: usuario.nombre,
+          ...extra,
         }),
       });
 
       const datos = await respuesta.json();
 
       if (!respuesta.ok) {
+        if (extra.fechaInstalacion && datos.mensaje) return datos.mensaje;
         throw new Error(datos.mensaje || "No se pudo modificar el estado");
+      }
+
+      // Tarea de un cliente en "Realizado": se cerró en el cliente y se eliminó
+      if (datos.eliminada) {
+        const quitar = (actuales) => actuales.filter((item) => item._id !== tarea._id);
+        setTareas(quitar);
+        setTodasLasTareas(quitar);
+        return null;
       }
 
       setTareas((actuales) =>
         actuales.map((item) => (item._id === tarea._id ? datos : item)),
       );
+      return null;
     } catch (error) {
       console.error(error);
       setMensaje("No se pudo cambiar el estado");
+      return "No se pudo cambiar el estado";
     }
   };
 
@@ -400,6 +474,27 @@ function Soporte() {
       console.error(error);
       setMensaje("No se pudo cambiar la instalación");
     }
+  };
+
+  // En un grupo de revisiones del mismo sector, el técnico se asigna a todas
+  const cambiarTecnicoGrupo = async (tarea, tecnicoId) => {
+    const grupo = gruposSector[tarea._id];
+    if (!grupo) return cambiarTecnico(tarea, tecnicoId);
+
+    try {
+      for (const id of grupo.ids) {
+        const respuesta = await fetch(`${API_URL}/api/tareas/${id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tecnico: tecnicoId || null }),
+        });
+        if (!respuesta.ok) throw new Error("No se pudo asignar el técnico");
+      }
+    } catch (error) {
+      console.error(error);
+      setMensaje("No se pudo cambiar el técnico de todo el grupo");
+    }
+    await cargarTareas();
   };
 
   const cambiarTecnico = async (tarea, tecnicoId) => {
@@ -459,6 +554,103 @@ function Soporte() {
     } catch (error) {
       console.error(error);
       setMensaje("No se pudo cambiar el campo debe");
+    }
+  };
+
+  /*
+    Debe / Valor de una tarea de cliente = lo que se cobra por esa tarea.
+    valor 0 (Debe: No) quita el cobro; un valor nuevo crea o cambia el cobro.
+  */
+
+  const cambiarCobro = async (tarea, valor) => {
+    try {
+      const respuesta = await fetch(`${API_URL}/api/tareas/${tarea._id}/cobro`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ valor, autor: usuario.nombre }),
+      });
+
+      const datos = await respuesta.json();
+
+      if (!respuesta.ok) {
+        throw new Error(datos.mensaje || "No se pudo cambiar el cobro");
+      }
+
+      setTareas((actuales) =>
+        actuales.map((item) => (item._id === tarea._id ? datos : item)),
+      );
+    } catch (error) {
+      console.error(error);
+      setMensaje(error.message || "No se pudo cambiar el cobro de la tarea");
+    } finally {
+      setValorEditando((actual) => {
+        const copia = { ...actual };
+        delete copia[tarea._id];
+        return copia;
+      });
+    }
+  };
+
+  // Debe en una tarea de cliente: "No" quita el cobro; "Sí" abre el valor para escribirlo
+  const cambiarDebeCliente = (tarea, si) => {
+    if (!si) return cambiarCobro(tarea, 0);
+    setValorEditando((actual) => ({ ...actual, [tarea._id]: "" }));
+  };
+
+  const guardarValor = (tarea) => {
+    const texto = valorEditando[tarea._id];
+    if (texto === undefined) return;
+
+    const valor = Math.round(Number(texto) || 0);
+
+    if (valor === (tarea.valor || 0)) {
+      setValorEditando((actual) => {
+        const copia = { ...actual };
+        delete copia[tarea._id];
+        return copia;
+      });
+      return;
+    }
+
+    cambiarCobro(tarea, valor);
+  };
+
+  /* Detalle: se escribe en la misma tabla y se guarda al salir de la casilla */
+
+  const guardarDetalle = async (tarea) => {
+    const texto = detalleEditando[tarea._id];
+    if (texto === undefined) return;
+
+    const limpiar = () =>
+      setDetalleEditando((actual) => {
+        const copia = { ...actual };
+        delete copia[tarea._id];
+        return copia;
+      });
+
+    if (texto.trim() === String(tarea.detalle || "").trim()) return limpiar();
+
+    try {
+      const respuesta = await fetch(`${API_URL}/api/tareas/${tarea._id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ detalle: texto.trim() }),
+      });
+
+      const datos = await respuesta.json();
+
+      if (!respuesta.ok) {
+        throw new Error(datos.mensaje || "No se pudo modificar el detalle");
+      }
+
+      setTareas((actuales) =>
+        actuales.map((item) => (item._id === tarea._id ? datos : item)),
+      );
+    } catch (error) {
+      console.error(error);
+      setMensaje(error.message || "No se pudo cambiar el detalle");
+    } finally {
+      limpiar();
     }
   };
 
@@ -670,16 +862,6 @@ function Soporte() {
     }));
   };
 
-  const abrirNuevo = () => {
-    setTareaEditar(null);
-    setModalFormulario(true);
-  };
-
-  const abrirEditar = (tarea) => {
-    setTareaEditar(tarea);
-    setModalFormulario(true);
-  };
-
 const alternarMarcado = async (tarea) => {
   const nuevoValor = !tarea.marcado;
 
@@ -715,12 +897,6 @@ const alternarMarcado = async (tarea) => {
   const abrirGrupo = (tarea) => {
     setTareaGrupo(tarea);
     setModalGrupo(true);
-  };
-
-  const actualizarDespuesDeGuardar = () => {
-    setModalFormulario(false);
-    setTareaEditar(null);
-    cargarTareas();
   };
 
   const formatearSoloFecha = (fecha) => {
@@ -811,7 +987,7 @@ const alternarMarcado = async (tarea) => {
     // queda como estaba.
     const tareaOrden = todasLasTareas.find((item) => item._id === tareaId);
 
-    if (tareaOrden && orden !== tareaOrden.ordenTecnico) {
+    if (tareaOrden && orden !== paradaDe[tareaId]?.numero) {
       const tecnicoId = tareaOrden.tecnico?._id;
 
       if (tareaOrden.llamado) {
@@ -830,7 +1006,7 @@ const alternarMarcado = async (tarea) => {
             item.tecnico?._id === tecnicoId,
         );
 
-        if (tareaLlamada && orden <= tareaLlamada.ordenTecnico) {
+        if (tareaLlamada && orden <= (paradaDe[tareaLlamada._id]?.numero ?? tareaLlamada.ordenTecnico)) {
           const acepta = await confirmar({
             titulo: "Cambiar posición",
             texto: `El técnico ya llamó a ${tareaLlamada.cliente} (su número 1). ¿Desea poner a ${tareaOrden.cliente} en la posición ${orden}?`,
@@ -944,18 +1120,8 @@ const alternarMarcado = async (tarea) => {
 
   return (
     <main className="soporte">
-      <header className="soporte-header">
-        <div>
-          <h1>Soporte</h1>
-          <p>Bienvenido, {usuario.nombre}</p>
-        </div>
-
-        <div className="soporte-header-botones">
-          <button type="button" onClick={abrirNuevo}>
-            Nuevo
-          </button>
-        </div>
-      </header>
+      {/* Las tareas se crean desde la ficha de cada cliente */}
+      <MenuSoporte titulo="Tareas" />
 
       <section className="soporte-controles">
         <div className="filtros-estados">
@@ -980,6 +1146,11 @@ const alternarMarcado = async (tarea) => {
             placeholder="Buscar por nombre del cliente..."
           />
         </div>
+
+        {/* TEMPORAL: clientes que siguen en el Excel */}
+        <button type="button" className="boton-tarea-excel" onClick={() => setTareaExcel("nueva")}>
+          Tarea desde el Excel
+        </button>
       </section>
 
       {mensaje && <div className="soporte-mensaje">{mensaje}</div>}
@@ -1006,13 +1177,15 @@ const alternarMarcado = async (tarea) => {
               <th>Solicitud</th>
               <th>Instalación</th>
               <th>Detalle</th>
-              <th>DOC</th>
               <th>Autor</th>
             </tr>
           </thead>
 
           <tbody>
-            {tareasFiltradas.map((tarea) => {
+            {tareasMostradas.map((tarea) => {
+              const enGrupo = gruposSector[tarea._id];
+              // Del segundo cliente del grupo en adelante solo se ve lo propio de cada uno
+              const esHijo = Boolean(enGrupo && enGrupo.indice > 0);
               const telefonos = String(tarea.telefono || "")
                 .split(",")
                 .filter(Boolean);
@@ -1028,7 +1201,14 @@ const alternarMarcado = async (tarea) => {
               const estiloTecnico = obtenerEstiloTecnico(tarea.tecnico?._id, tecnicos);
 
               return (
-                <tr key={tarea._id}>
+                <Fragment key={tarea._id}>
+                <tr
+                  className={
+                    enGrupo
+                      ? `fila-en-grupo${enGrupo.indice > 0 ? " fila-en-grupo-hijo" : ""}`
+                      : undefined
+                  }
+                >
                   <td className="cliente-celda" style={estiloCliente}>
                     <button
                       type="button"
@@ -1046,16 +1226,6 @@ const alternarMarcado = async (tarea) => {
                       <Star size={16} />
                     </button>
 
-                    <button
-                      type="button"
-                      className="boton-icono boton-editar-icono"
-                      onClick={() => abrirEditar(tarea)}
-                      title="Editar tarea"
-                      aria-label={`Editar ${tarea.cliente}`}
-                    >
-                      <Pencil size={16} />
-                    </button>
-
                     {Array.isArray(tarea.grupo) && tarea.grupo.length > 0 ? (
                       <button
                         type="button"
@@ -1068,6 +1238,19 @@ const alternarMarcado = async (tarea) => {
                       >
                         {tarea.cliente}
                       </button>
+                    ) : !tarea.clienteId ? (
+                      // TEMPORAL: tarea del Excel → se edita con el formulario
+                      <button
+                        type="button"
+                        className="boton-cliente-grupo cliente-con-tooltip"
+                        onClick={() => setTareaExcel(tarea)}
+                        onMouseEnter={(e) => mostrarTooltipCliente(tarea, e)}
+                        onMouseMove={moverTooltipCliente}
+                        onMouseLeave={ocultarTooltipCliente}
+                        title="Editar tarea del Excel"
+                      >
+                        {tarea.cliente}
+                      </button>
                     ) : (
                       <span
                         className="cliente-con-tooltip"
@@ -1076,6 +1259,12 @@ const alternarMarcado = async (tarea) => {
                         onMouseLeave={ocultarTooltipCliente}
                       >
                         {tarea.cliente}
+                      </span>
+                    )}
+                    {!tarea.clienteId && <span className="etiqueta-excel">Excel</span>}
+                    {enGrupo?.indice === 0 && (
+                      <span className="etiqueta-grupo" title="Revisiones del mismo nodo: una sola parada para el técnico">
+                        +{enGrupo.total - 1} en {enGrupo.nombre}
                       </span>
                     )}
                   </td>
@@ -1101,6 +1290,7 @@ const alternarMarcado = async (tarea) => {
                   </td>
 
                   <td>
+                    {esHijo ? null : (
                     <select
                       className="boton-accion"
                       style={{
@@ -1120,12 +1310,13 @@ const alternarMarcado = async (tarea) => {
                         </option>
                       ))}
                     </select>
+                    )}
                   </td>
 
                   <td className="soporte-orden">
-                    {tarea.tecnico?._id && tarea.ordenTecnico ? (
+                    {enGrupo && enGrupo.indice > 0 ? null : tarea.tecnico?._id && paradaDe[tarea._id] ? (
                       <select
-                        value={tarea.ordenTecnico}
+                        value={paradaDe[tarea._id].numero}
                         onChange={(e) =>
                           cambiarOrdenTecnico(tarea._id, e.target.value)
                         }
@@ -1140,11 +1331,7 @@ const alternarMarcado = async (tarea) => {
                         }
                       >
                         {Array.from(
-                          {
-                            length:
-                              cantidadTareasPorTecnico[tarea.tecnico._id] ||
-                              tarea.ordenTecnico,
-                          },
+                          { length: paradaDe[tarea._id].total },
                           (_, indice) => indice + 1,
                         ).map((numero) => (
                           <option key={numero} value={numero}>
@@ -1156,13 +1343,14 @@ const alternarMarcado = async (tarea) => {
                   </td>
 
                   <td>
+                    {enGrupo && enGrupo.indice > 0 ? null : (
                     <select
                       className={`boton-tecnico ${
                         tarea.tecnico ? "asignado" : "sin-asignar"
                       }`}
                       style={estiloTecnico}
                       value={tarea.tecnico?._id || ""}
-                      onChange={(e) => cambiarTecnico(tarea, e.target.value)}
+                      onChange={(e) => cambiarTecnicoGrupo(tarea, e.target.value)}
                       disabled={tarea.estado !== "Pendiente"}
                     >
                       <option value="">Sin asignar</option>
@@ -1173,9 +1361,10 @@ const alternarMarcado = async (tarea) => {
                         </option>
                       ))}
                     </select>
+                    )}
                   </td>
 
-                  <td>{tarea.zona}</td>
+                  <td>{esHijo ? "" : tarea.zona}</td>
 
                   <td>
                     <span
@@ -1236,22 +1425,53 @@ const alternarMarcado = async (tarea) => {
                   <td>{tarea.plan}</td>
 
                   <td>
-                    <select
-                      className={`boton-debe ${tarea.debe ? "si" : "no"}`}
-                      value={tarea.debe ? "Si" : "No"}
-                      onChange={(e) =>
-                        cambiarDebe(tarea, e.target.value === "Si")
-                      }
-                      disabled={
-                        Array.isArray(tarea.grupo) && tarea.grupo.length > 0
-                      }
-                    >
-                      <option value="No">No</option>
-                      <option value="Si">Sí</option>
-                    </select>
+                    {tarea.clienteId ? (
+                      <select
+                        className={`boton-debe ${tarea.debe || valorEditando[tarea._id] !== undefined ? "si" : "no"}`}
+                        value={tarea.debe || valorEditando[tarea._id] !== undefined ? "Si" : "No"}
+                        onChange={(e) => cambiarDebeCliente(tarea, e.target.value === "Si")}
+                        disabled={!estadoAbierto}
+                        title="Lo que se cobra por esta tarea. No = se quita el cobro."
+                      >
+                        <option value="No">No</option>
+                        <option value="Si">Sí</option>
+                      </select>
+                    ) : (
+                      <select
+                        className={`boton-debe ${tarea.debe ? "si" : "no"}`}
+                        value={tarea.debe ? "Si" : "No"}
+                        onChange={(e) =>
+                          cambiarDebe(tarea, e.target.value === "Si")
+                        }
+                        disabled={Array.isArray(tarea.grupo) && tarea.grupo.length > 0}
+                      >
+                        <option value="No">No</option>
+                        <option value="Si">Sí</option>
+                      </select>
+                    )}
                   </td>
 
-                  <td>{tarea.valor}</td>
+                  <td>
+                    {tarea.clienteId && estadoAbierto ? (
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        className="valor-tarea"
+                        placeholder="$ 0"
+                        value={valorEditando[tarea._id] ?? (tarea.valor ? String(tarea.valor) : "")}
+                        autoFocus={valorEditando[tarea._id] === ""}
+                        onChange={(e) =>
+                          setValorEditando((actual) => ({ ...actual, [tarea._id]: e.target.value }))
+                        }
+                        onBlur={() => guardarValor(tarea)}
+                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                        title="Lo que se cobra por esta tarea. 0 = no se cobra."
+                      />
+                    ) : (
+                      tarea.valor ? `$ ${Number(tarea.valor).toLocaleString("es-CO")}` : ""
+                    )}
+                  </td>
 
                   <td>{formatearSoloFecha(tarea.solicitud)}</td>
 
@@ -1263,7 +1483,8 @@ const alternarMarcado = async (tarea) => {
                           : ""
                       }`}
                       value={tarea.instalacion}
-                      disabled={!estadoAbierto}
+                      disabled={!estadoAbierto || Boolean(tarea.clienteId)}
+                      title={tarea.clienteId ? "Se toma del tipo de conexión del cliente" : undefined}
                       onChange={(e) =>
                         cambiarInstalacion(tarea, e.target.value)
                       }
@@ -1276,11 +1497,26 @@ const alternarMarcado = async (tarea) => {
                     </select>
                   </td>
 
-                  <td>{tarea.detalle}</td>
+                  <td>
+                    {estadoAbierto ? (
+                      <input
+                        className="detalle-tarea"
+                        value={detalleEditando[tarea._id] ?? tarea.detalle ?? ""}
+                        onChange={(e) =>
+                          setDetalleEditando((actual) => ({ ...actual, [tarea._id]: e.target.value }))
+                        }
+                        onBlur={() => guardarDetalle(tarea)}
+                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                        placeholder="Detalle..."
+                      />
+                    ) : (
+                      tarea.detalle
+                    )}
+                  </td>
 
-                  <td>{tarea.doc || ""}</td>
                   <td>{tarea.creador || ""}</td>
                 </tr>
+                </Fragment>
               );
             })}
 
@@ -1311,7 +1547,7 @@ const alternarMarcado = async (tarea) => {
 
             {tareasFiltradas.length === 0 && (
               <tr>
-                <td colSpan="20" className="sin-resultados">
+                <td colSpan="19" className="sin-resultados">
                   No hay tareas para mostrar
                 </td>
               </tr>
@@ -1319,23 +1555,6 @@ const alternarMarcado = async (tarea) => {
           </tbody>
         </table>
       </section>
-
-      {modalFormulario && (
-        <div className="modal">
-          <div className="modal-contenido">
-            <Formulario
-              tarea={tareaEditar}
-              tecnicos={tecnicos}
-              onGuardado={actualizarDespuesDeGuardar}
-              onCerrar={() => {
-                setModalFormulario(false);
-                setTareaEditar(null);
-              }}
-            />
-          </div>
-        </div>
-      )}
-
 
       {modalGrupo && (
   <div className="modal">
@@ -1354,6 +1573,33 @@ const alternarMarcado = async (tarea) => {
 )}
 
       {alerta}
+      {/* TEMPORAL: formulario de tareas del Excel */}
+      {tareaExcel && (
+        <div className="modal">
+          <div className="modal-contenido">
+            <Formulario
+              tarea={tareaExcel === "nueva" ? null : tareaExcel}
+              tecnicos={tecnicos}
+              onCerrar={() => setTareaExcel(null)}
+              onGuardado={() => {
+                setTareaExcel(null);
+                cargarTareas(true);
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {instalacion && (
+        <FechaInstalacionModal
+          tarea={instalacion}
+          onCerrar={() => setInstalacion(null)}
+          onConfirmar={async (fecha) => {
+            const mensaje = await enviarEstado(instalacion, "Realizado", fecha ? { fechaInstalacion: fecha } : {});
+            if (!mensaje) setInstalacion(null);
+            return mensaje;
+          }}
+        />
+      )}
     </main>
   );
 }

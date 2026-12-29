@@ -91,3 +91,28 @@
     opacity: 1;
   }
 }
+
+/* Fecha de instalación (Tareas → Realizado en una Instalación) */
+.fecha-instalacion-opciones {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+
+.fecha-instalacion-opciones label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fecha-instalacion-opciones input[type="date"] {
+  padding: 6px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.fecha-instalacion-error {
+  color: #b42318;
+  margin: 0 0 10px;
+}

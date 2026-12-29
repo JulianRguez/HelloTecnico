@@ -4,6 +4,19 @@ import { notificarCambio } from "./eventos.routes.js";
 
 import Tarea from "../models/tarea.model.js";
 import Usuario from "../models/usuario.model.js";
+import Cliente from "../models/cliente.model.js";
+import {
+  enriquecerTareas,
+  enriquecerTarea,
+  cerrarTareaRealizada,
+  notaProceso,
+  quitarCobroDeTarea,
+  cambiarCobroTarea,
+  servicioDeTarea,
+} from "../utils/tareasCliente.js";
+import Movimiento from "../models/movimiento.model.js";
+import { agruparPorSector, paradasDe } from "../utils/sectorRevision.js";
+import { hoyColombia } from "../utils/facturacion.js";
 
 
 
@@ -112,6 +125,7 @@ const buscarRevisionDelSector = async (ips, excluirId = null) => {
   const filtro = {
     accion: "Revision",
     estado: { $in: ["Pendiente", "Pospuesto"] },
+    clienteId: null, // solo tareas del Excel: las de la plataforma van aparte
     $or: [{ ip: { $in: patrones } }, { "grupo.ip": { $in: patrones } }],
   };
 
@@ -280,6 +294,114 @@ router.post("/", async (req, res) => {
 });
 
 /*
+  PEDIR IP (técnico)
+  POST /api/tareas/:id/pedir-ip   { autor, nota, mac, antena_mac? }
+  nota: respuesta a "¿A qué nodo se debe agregar?" (obligatoria, máx. 50)
+  mac: MAC del router (obligatoria). antena_mac: obligatoria si el
+  servicio es ANTENA. Quedan en la solicitud y llenan el modal de Soporte.
+  Solo tareas de clientes de Instalación o Traslado.
+  A todos los de Soporte les sale un modal obligatorio para llenar
+  los datos de red del servicio.
+*/
+const ACCIONES_CON_IP = ["Instalacion", "Traslado"];
+const REGEX_MAC = /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/;
+
+router.post("/:id/pedir-ip", async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ mensaje: "El _id de la tarea no es válido" });
+    }
+
+    const tarea = await Tarea.findById(id);
+    if (!tarea) return res.status(404).json({ mensaje: "tarea no existe" });
+
+    if (!tarea.clienteId) {
+      return res.status(400).json({ mensaje: "Solo las tareas de clientes pueden pedir IP" });
+    }
+    if (!ACCIONES_CON_IP.includes(tarea.accion)) {
+      return res.status(400).json({ mensaje: "Solo se pide IP en Instalación y Traslado" });
+    }
+    if (!["Pendiente", "Pospuesto"].includes(tarea.estado)) {
+      return res.status(400).json({ mensaje: "La tarea ya no está abierta" });
+    }
+
+    const nota = String(req.body?.nota || "").trim();
+    if (!nota) return res.status(400).json({ mensaje: "Escriba a qué nodo se debe agregar" });
+    if (nota.length > 50) return res.status(400).json({ mensaje: "La nota puede tener máximo 50 caracteres" });
+
+    // MAC del router siempre; la de la antena si el servicio es ANTENA
+    const cliente = await Cliente.findById(tarea.clienteId);
+    const servicio = cliente && servicioDeTarea(cliente, tarea.servicioId);
+    const esAntena = servicio?.tipo_de_conexion === "ANTENA";
+    const mac = String(req.body?.mac || "").trim().toUpperCase();
+    const antenaMac = String(req.body?.antena_mac || "").trim().toUpperCase();
+
+    if (!REGEX_MAC.test(mac)) return res.status(400).json({ mensaje: "Escriba una MAC del router válida (12 caracteres, 0-9 y A-F)" });
+    if (esAntena && !REGEX_MAC.test(antenaMac)) {
+      return res.status(400).json({ mensaje: "Escriba una MAC de la antena válida (12 caracteres, 0-9 y A-F)" });
+    }
+
+    tarea.solicitudIp = {
+      estado: "Pendiente",
+      tecnico: String(req.body?.autor || "Técnico"),
+      nota,
+      mac,
+      antena_mac: esAntena ? antenaMac : "",
+      fecha: new Date(),
+      resueltaPor: "",
+      fechaResuelta: null,
+    };
+    await tarea.save();
+
+    notificarCambio("pedir-ip", id);
+
+    res.json(await enriquecerTarea(await Tarea.findById(id).populate("tecnico", "nombre perfil")));
+  } catch (error) {
+    res.status(400).json({ mensaje: "No se pudo pedir la IP", error: error.message });
+  }
+});
+
+/*
+  SOLICITUDES DE IP PENDIENTES (para el modal de Soporte)
+  GET /api/tareas/solicitudes-ip
+  [{ tareaId, accion, tecnico, nota, mac, antena_mac, fecha, direccionNueva, cliente: { _id, name }, servicio }]
+*/
+router.get("/solicitudes-ip", async (req, res) => {
+  try {
+    const tareas = await Tarea.find({
+      "solicitudIp.estado": "Pendiente",
+      estado: { $in: ["Pendiente", "Pospuesto"] },
+    }).sort({ "solicitudIp.fecha": 1 });
+
+    const lista = [];
+
+    for (const tarea of tareas) {
+      const cliente = await Cliente.findById(tarea.clienteId);
+      const servicio = cliente && servicioDeTarea(cliente, tarea.servicioId);
+      if (!servicio) continue;
+
+      lista.push({
+        tareaId: tarea._id,
+        accion: tarea.accion,
+        tecnico: tarea.solicitudIp.tecnico,
+        nota: tarea.solicitudIp.nota || "",
+        mac: tarea.solicitudIp.mac || "",
+        antena_mac: tarea.solicitudIp.antena_mac || "",
+        fecha: tarea.solicitudIp.fecha,
+        direccionNueva: tarea.direccionNueva || "",
+        cliente: { _id: cliente._id, name: cliente.name },
+        servicio: servicio.toObject(),
+      });
+    }
+
+    res.json(lista);
+  } catch (error) {
+    res.status(500).json({ mensaje: "No se pudieron obtener las solicitudes de IP", error: error.message });
+  }
+});
+
+/*
   MODIFICAR TAREA
   PUT /api/tareas/:id
 */
@@ -303,12 +425,43 @@ router.put("/:id", async (req, res) => {
 
     const cuerpo = { ...req.body };
 
+    // Instalación cerrada por Soporte: fecha desde la que factura (o hoy)
+    const fechaInstalacion = cuerpo.fechaInstalacion || null;
+    delete cuerpo.fechaInstalacion;
+
+    if (fechaInstalacion && cuerpo.estado === "Realizado" && tareaActual.accion === "Instalacion") {
+      const hoy = hoyColombia();
+      const creada = tareaActual.createdAt || tareaActual.solicitud;
+      const diaCreada = creada ? new Date(new Date(creada).getTime() - 5 * 3600000).toISOString().slice(0, 10) : hoy;
+      const minima = diaCreada < hoy ? diaCreada : hoy;
+      const corta = (f) => f.split("-").reverse().join("/");
+
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaInstalacion) || fechaInstalacion > hoy || fechaInstalacion < minima) {
+        return res.status(400).json({
+          mensaje: `La fecha de instalación debe estar entre el ${corta(minima)} y hoy (${corta(hoy)})`,
+        });
+      }
+    }
+
     // El creador, el marcado y el llamado no se modifican desde la edición general
     const crearIndependiente = cuerpo.crearIndependiente === true;
     delete cuerpo.crearIndependiente;
     delete cuerpo.creador;
     delete cuerpo.marcado;
     delete cuerpo.llamado;
+    delete cuerpo.solicitudIp; // solo con /pedir-ip y el modal de datos de red
+    delete cuerpo.red;
+
+    // Tarea de un cliente: estos datos salen de la ficha del cliente.
+    // Debe / Valor se cambian con PATCH /:id/cobro.
+    if (tareaActual.clienteId) {
+      for (const campo of [
+        "cliente", "direccion", "zona", "telefono", "telefono2", "ip", "ip2", "plan",
+        "instalacion", "debe", "valor", "clienteId", "servicioId", "otroCobro", "direccionNueva",
+      ]) {
+        delete cuerpo[campo];
+      }
+    }
 
         /*
       Tareas Realizadas / Canceladas (o Cerradas antiguas):
@@ -535,7 +688,25 @@ router.put("/:id", async (req, res) => {
 
     notificarCambio("modificada", id);
 
-    res.json(tarea);
+    // Tarea de un cliente que quedó "Realizado": instala si aplica, nota en el cliente y se elimina
+    if (tarea.estado === "Realizado" && tarea.clienteId) {
+      // Quién la cerró: Soporte (envía su nombre) o el técnico que la tenía asignada
+      let autorCierre = req.body.autor;
+      let rol = "Soporte";
+
+      if (!autorCierre) {
+        const tecnicoCierre = tareaActual.tecnico
+          ? await Usuario.findById(tareaActual.tecnico).select("nombre")
+          : null;
+        autorCierre = tecnicoCierre?.nombre;
+        rol = "Técnico";
+      }
+
+      await cerrarTareaRealizada(tarea, autorCierre, rol, { fechaInstalacion });
+      return res.json({ eliminada: true, _id: tarea._id });
+    }
+
+    res.json(await enriquecerTarea(tarea));
   } catch (error) {
     res.status(400).json({
       mensaje: "No se pudo modificar la tarea",
@@ -549,175 +720,57 @@ router.put("/:id", async (req, res) => {
   PUT /api/tareas/:id/orden
 */
 router.put("/:id/orden", async (req, res) => {
+  /*
+    Cambia la POSICIÓN DE PARADA de una tarea en la ruta de su técnico.
+    Las revisiones de la plataforma del mismo sector son una sola parada
+    y se mueven juntas. Al final se renumera ordenTecnico 1..n dejando
+    cada grupo seguido.
+    Body: { ordenTecnico } = número de parada (1 = la primera).
+  */
   try {
     const { id } = req.params;
     const { ordenTecnico } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        mensaje: "El _id de la tarea no es válido",
-      });
+      return res.status(400).json({ mensaje: "El _id de la tarea no es válido" });
     }
 
-    if (
-      !Number.isInteger(ordenTecnico) ||
-      ordenTecnico < 1
-    ) {
-      return res.status(400).json({
-        mensaje: "ordenTecnico debe ser un número entero mayor o igual a 1",
-      });
+    if (!Number.isInteger(ordenTecnico) || ordenTecnico < 1) {
+      return res.status(400).json({ mensaje: "ordenTecnico debe ser un número entero mayor o igual a 1" });
     }
 
     const tarea = await Tarea.findById(id);
-
-    if (!tarea) {
-      return res.status(404).json({
-        mensaje: "tarea no existe",
-      });
-    }
-
-    if (!tarea.tecnico) {
-      return res.status(400).json({
-        mensaje: "La tarea no tiene un técnico asignado",
-      });
-    }
-
-    if (tarea.ordenTecnico == null) {
-      return res.status(400).json({
-        mensaje: "La tarea no tiene una posición asignada",
-      });
-    }
+    if (!tarea) return res.status(404).json({ mensaje: "tarea no existe" });
+    if (!tarea.tecnico) return res.status(400).json({ mensaje: "La tarea no tiene un técnico asignado" });
+    if (tarea.ordenTecnico == null) return res.status(400).json({ mensaje: "La tarea no tiene una posición asignada" });
 
     const tecnicoId = tarea.tecnico.toString();
-    const posicionActual = tarea.ordenTecnico;
+    const tareasDelTecnico = await Tarea.find({ tecnico: tecnicoId, ordenTecnico: { $ne: null } }).sort({ ordenTecnico: 1 });
+    const paradas = paradasDe(await enriquecerTareas(tareasDelTecnico.map((t) => t.toObject())));
 
-    /*
-      Obtener todas las tareas del mismo técnico que
-      tienen una posición válida.
-    */
-    const tareasDelTecnico = await Tarea.find({
-      tecnico: tecnicoId,
-      ordenTecnico: {
-        $ne: null,
-      },
-    }).sort({
-      ordenTecnico: 1,
-    });
-
-    const cantidadTareas = tareasDelTecnico.length;
-
-    /*
-      La nueva posición no puede ser mayor que la cantidad
-      de tareas que tiene actualmente el técnico.
-    */
-    if (ordenTecnico > cantidadTareas) {
-      return res.status(400).json({
-        mensaje: `La posición máxima disponible es ${cantidadTareas}`,
-      });
+    if (ordenTecnico > paradas.length) {
+      return res.status(400).json({ mensaje: `La posición máxima disponible es ${paradas.length}` });
     }
 
-    /*
-      Si la posición no cambia, no hacemos nada.
-    */
-    if (ordenTecnico === posicionActual) {
-      const tareaActualizada = await Tarea.findById(id).populate(
-        "tecnico",
-        "nombre perfil"
-      );
-
-      return res.json(tareaActualizada);
+    const indice = paradas.findIndex((p) => p.some((t) => String(t._id) === String(id)));
+    if (indice !== ordenTecnico - 1) {
+      const [movida] = paradas.splice(indice, 1);
+      paradas.splice(ordenTecnico - 1, 0, movida);
     }
 
-    /*
-      ----------------------------------------------------------
-      MOVER HACIA UNA POSICIÓN MENOR
-      ----------------------------------------------------------
-
-      Ejemplo:
-      1 Pedro
-      2 Pablo
-      3 Jacinto
-      4 José
-
-      José (4) -> posición 2
-
-      Resultado:
-      1 Pedro
-      2 José
-      3 Pablo
-      4 Jacinto
-    */
-    if (ordenTecnico < posicionActual) {
-      await Tarea.updateMany(
-        {
-          tecnico: tecnicoId,
-          ordenTecnico: {
-            $gte: ordenTecnico,
-            $lt: posicionActual,
-          },
-        },
-        {
-          $inc: {
-            ordenTecnico: 1,
-          },
-        }
-      );
+    // Renumera 1..n (los grupos quedan seguidos)
+    const nuevos = paradas.flat();
+    for (let i = 0; i < nuevos.length; i++) {
+      if (nuevos[i].ordenTecnico !== i + 1) {
+        await Tarea.updateOne({ _id: nuevos[i]._id }, { $set: { ordenTecnico: i + 1 } });
+      }
     }
-
-    /*
-      ----------------------------------------------------------
-      MOVER HACIA UNA POSICIÓN MAYOR
-      ----------------------------------------------------------
-
-      Ejemplo:
-      1 Pedro
-      2 Pablo
-      3 Jacinto
-      4 José
-      5 Juan
-
-      Pedro (1) -> posición 5
-
-      Resultado:
-      1 Pablo
-      2 Jacinto
-      3 José
-      4 Juan
-      5 Pedro
-    */
-    if (ordenTecnico > posicionActual) {
-      await Tarea.updateMany(
-        {
-          tecnico: tecnicoId,
-          ordenTecnico: {
-            $gt: posicionActual,
-            $lte: ordenTecnico,
-          },
-        },
-        {
-          $inc: {
-            ordenTecnico: -1,
-          },
-        }
-      );
-    }
-
-    /*
-      Finalmente colocamos la tarea en su nueva posición.
-    */
-    tarea.ordenTecnico = ordenTecnico;
-
-    await tarea.save();
 
     // Solo la tarea que quedó de número 1 puede conservar el aviso.
-    // Si la que estaba de 1 (en rojo) se corrió, deja de estar en rojo.
     await limpiarLlamadoTecnico(tecnicoId);
 
-    const tareaActualizada = await Tarea.findById(id).populate(
-      "tecnico",
-      "nombre perfil"
-    );
-    notificarCambio("orden", id); 
+    const tareaActualizada = await Tarea.findById(id).populate("tecnico", "nombre perfil");
+    notificarCambio("orden", id);
     res.json(tareaActualizada);
   } catch (error) {
     res.status(400).json({
@@ -843,6 +896,63 @@ router.delete("/estado/:estado", async (req, res) => {
 });
 
 /*
+  COBRO DE UNA TAREA DE CLIENTE (Debe / Valor desde Soporte)
+  PATCH /api/tareas/:id/cobro   { valor, autor }
+  valor = lo que queda por cobrar. 0 = ya no se cobra (Debe: No).
+*/
+router.patch("/:id/cobro", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const valor = Number(req.body?.valor ?? 0);
+    const autor = req.body?.autor || "Soporte";
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ mensaje: "El _id de la tarea no es válido" });
+    }
+
+    if (!Number.isInteger(valor) || valor < 0) {
+      return res.status(400).json({ mensaje: "El valor debe ser un número entero, 0 o mayor" });
+    }
+
+    const tarea = await Tarea.findById(id);
+    if (!tarea) return res.status(404).json({ mensaje: "tarea no existe" });
+    if (!tarea.clienteId) {
+      return res.status(400).json({ mensaje: "Solo las tareas de clientes tienen cobro" });
+    }
+
+    const cliente = await Cliente.findById(tarea.clienteId);
+    if (!cliente) return res.status(404).json({ mensaje: "El cliente de la tarea no existe" });
+
+    const resultado = cambiarCobroTarea(cliente, tarea, valor, autor);
+
+    if (resultado.texto) {
+      cliente.processes.push(notaProceso(autor, resultado.texto));
+      await cliente.save();
+      await tarea.save();
+
+      const servicio = servicioDeTarea(cliente, tarea.servicioId);
+      await Movimiento.create({
+        dia: hoyColombia(),
+        fecha: new Date(),
+        cliente: cliente._id,
+        clienteNombre: cliente.name,
+        servicio: servicio?._id ?? null,
+        servicioNombre: servicio?.service ?? "",
+        core: servicio?.core ?? "",
+        autor,
+        ...resultado.movimiento,
+      });
+
+      notificarCambio("modificada", id);
+    }
+
+    res.json(await enriquecerTarea(await Tarea.findById(id).populate("tecnico", "nombre perfil")));
+  } catch (error) {
+    res.status(400).json({ mensaje: "No se pudo cambiar el cobro de la tarea", error: error.message });
+  }
+});
+
+/*
   ELIMINAR TAREA
   DELETE /api/tareas/:id
 */
@@ -862,6 +972,33 @@ router.delete("/:id", async (req, res) => {
       return res.status(404).json({
         mensaje: "tarea no existe"
       });
+    }
+
+    // Si es de un cliente: su cobro (si no tiene pagos) se quita y queda la nota en Procesos
+    if (tarea.clienteId) {
+      const cliente = await Cliente.findById(tarea.clienteId);
+
+      if (cliente) {
+        const cobroQuitado = quitarCobroDeTarea(cliente, tarea);
+        const valorTexto = cobroQuitado ? ` y su cobro de $${cobroQuitado.valor.toLocaleString("es-CO")}` : "";
+
+        cliente.processes.push(notaProceso(req.query.autor, `Tarea ${tarea.accion}${valorTexto} eliminada desde Soporte`));
+        await cliente.save();
+
+        if (cobroQuitado) {
+          await Movimiento.create({
+            dia: hoyColombia(),
+            fecha: new Date(),
+            tipo: "Otro cobro eliminado",
+            cliente: cliente._id,
+            clienteNombre: cliente.name,
+            servicio: tarea.servicioId,
+            valor: cobroQuitado.valor,
+            motivo: `${cobroQuitado.concepto} (tarea eliminada desde Soporte)`,
+            autor: req.query.autor || "Soporte",
+          });
+        }
+      }
     }
 
     // Si tenía técnico, se cierran los huecos en su lista
@@ -1063,6 +1200,7 @@ router.get("/", async (req, res) => {
       {
         $sort: {
           zonaPrioridad: 1,
+          zona: 1, // zonas del catálogo de red, en orden alfabético
           prioridad: 1,
           fechaOrden: 1
         }
@@ -1102,7 +1240,7 @@ router.get("/", async (req, res) => {
       }
     ]);
 
-    res.json(tareas);
+    res.json(await enriquecerTareas(tareas));
   } catch (error) {
     res.status(500).json({
       mensaje: "No se pudieron obtener las tareas",
@@ -1147,7 +1285,8 @@ router.get("/tecnico/:usuarioId", async (req, res) => {
       .sort({ ordenTecnico: 1 })
       .populate("tecnico", "nombre perfil");
 
-    res.json(tareas);
+    // Revisiones del mismo sector juntas (una sola parada)
+    res.json(agruparPorSector(await enriquecerTareas(tareas.map((t) => t.toObject()))));
   } catch (error) {
     res.status(500).json({
       mensaje: "No se pudieron obtener las tareas del técnico",
@@ -1186,18 +1325,16 @@ router.get("/tecnico/:usuarioId/siguiente", async (req, res) => {
       });
     }
 
-    const tarea = await Tarea.findOne({
+    // La primera pendiente de la ruta, con las revisiones del mismo sector juntas
+    const abiertas = await Tarea.find({
       tecnico: usuarioId,
-      estado: "Pendiente"
+      estado: { $in: ["Pendiente", "Pospuesto"] }
     })
       .sort({ ordenTecnico: 1 })
       .populate("tecnico", "nombre perfil");
 
-    if (!tarea) {
-      return res.json(null);
-    }
-
-    res.json(tarea);
+    const ruta = agruparPorSector(await enriquecerTareas(abiertas.map((t) => t.toObject())));
+    res.json(ruta.find((t) => t.estado === "Pendiente") || null);
   } catch (error) {
     res.status(500).json({
       mensaje: "No se pudo obtener la siguiente tarea",
@@ -1311,7 +1448,7 @@ router.get("/:id", async (req, res) => {
       });
     }
 
-    res.json(tarea);
+    res.json(await enriquecerTarea(tarea));
   } catch (error) {
     res.status(500).json({
       mensaje: "Error buscando tarea",

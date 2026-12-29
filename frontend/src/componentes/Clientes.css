@@ -1,0 +1,1688 @@
+/* =========================================================
+   CLIENTES
+   Mismos colores de Soporte: azul #2563eb, texto #172033
+   ========================================================= */
+
+.clientes {
+  min-height: 100vh;
+  padding: 24px;
+  background: #ffffff;
+  color: #172033;
+}
+
+.clientes button,
+.clientes input,
+.clientes select {
+  font: inherit;
+}
+
+.clientes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  padding: 8px 13px;
+  background: #ffffff;
+  color: #172033;
+  cursor: pointer;
+}
+
+.clientes button:hover {
+  background: #f8f9fc;
+}
+
+.clientes button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.clientes .boton-primario {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.clientes .boton-primario:hover {
+  background: #1d4ed8;
+}
+
+.clientes .boton-peligro {
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.clientes .boton-peligro:hover {
+  background: #fef2f2;
+}
+
+.clientes .boton-secundario {
+  color: #667085;
+}
+
+.clientes .boton-icono {
+  padding: 6px;
+  border-color: transparent;
+  color: #667085;
+}
+
+.clientes input,
+.clientes select {
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #ffffff;
+  color: #172033;
+  min-width: 0;
+}
+
+.clientes input:focus,
+.clientes select:focus {
+  outline: none;
+  border-color: #2563eb;
+}
+
+/* ---------- Encabezado ---------- */
+
+.clientes-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.clientes-header h1 {
+  margin: 0 0 4px;
+}
+
+.clientes-header p {
+  margin: 0;
+  color: #667085;
+}
+
+.clientes-header-botones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Cuerpo: lista + detalle ---------- */
+
+.clientes-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .clientes-cuerpo {
+    grid-template-columns: 1fr;
+  }
+}
+
+.clientes-lista {
+  position: sticky;
+  top: 12px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  padding: 12px;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+}
+
+.clientes-buscador {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  padding: 0 10px;
+  color: #667085;
+}
+
+.clientes-buscador input {
+  border: none;
+  flex: 1;
+  padding: 9px 0;
+}
+
+.clientes-ayuda {
+  display: block;
+  margin: 8px 2px;
+  color: #98a2b3;
+}
+
+.clientes-lista ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.clientes .cliente-fila {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 6px;
+  border-color: #eef0f4;
+  text-align: left;
+}
+
+.clientes .cliente-fila.seleccionado {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.cliente-fila-nombre {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.cliente-fila-servicios {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.cliente-fila-servicios .estado {
+  white-space: nowrap;
+}
+
+.debe {
+  color: #b91c1c;
+}
+
+/* ---------- Estados ---------- */
+
+.estado {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.estado-activo {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.estado-suspendido {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.estado-retirado {
+  background: #e5e7eb;
+  color: #374151;
+}
+
+.estado-instalar {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.estado-tarea {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+/* ---------- Detalle ---------- */
+
+.clientes-vacio {
+  padding: 60px 20px;
+  border: 1px dashed #d0d5dd;
+  border-radius: 12px;
+  text-align: center;
+  color: #98a2b3;
+}
+
+.cliente-detalle.trabajando {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.detalle-encabezado {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.detalle-encabezado h2 {
+  margin: 0 0 6px;
+}
+
+.detalle-encabezado p {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0;
+  color: #475569;
+}
+
+.detalle-encabezado p span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nota-cliente {
+  margin-top: 6px !important;
+  font-style: italic;
+}
+
+.detalle-total {
+  text-align: right;
+}
+
+.detalle-total small {
+  display: block;
+  color: #667085;
+}
+
+.detalle-total strong {
+  display: block;
+  font-size: 1.6rem;
+  margin-bottom: 8px;
+}
+
+.detalle-acciones {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+/* ---------- Servicio ---------- */
+
+.servicio-card {
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.servicio-encabezado {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.servicio-encabezado h3 {
+  margin: 0 0 6px;
+}
+
+.servicio-valor {
+  text-align: right;
+}
+
+.servicio-valor strong {
+  display: block;
+  font-size: 1.2rem;
+}
+
+.servicio-valor small {
+  color: #667085;
+}
+
+.servicio-datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 12px 0;
+  color: #475569;
+  font-size: 0.92rem;
+}
+
+.no-suspender {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: #172033;
+}
+
+.tabla-facturas {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 12px;
+  font-size: 0.92rem;
+}
+
+.tabla-facturas th,
+.tabla-facturas td {
+  padding: 7px 8px;
+  border-bottom: 1px solid #eef0f4;
+  text-align: left;
+}
+
+.tabla-facturas th {
+  color: #667085;
+  font-weight: 600;
+  background: #f8f9fc;
+}
+
+.tabla-facturas tfoot td {
+  border-bottom: none;
+  font-weight: 600;
+}
+
+.al-dia {
+  margin: 0 0 12px;
+  color: #166534;
+  font-weight: 600;
+}
+
+.servicio-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.opciones-activar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8f9fc;
+  font-size: 0.92rem;
+}
+
+.opciones-activar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.clientes .ver-mas {
+  margin-top: 12px;
+  border: none;
+  padding: 4px 0;
+  color: #2563eb;
+  background: transparent;
+}
+
+.servicio-extra h4 {
+  margin: 12px 0 6px;
+}
+
+.equipos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  font-size: 0.9rem;
+}
+
+.equipos p {
+  margin: 2px 0;
+  color: #475569;
+}
+
+.lista-pagos,
+.lista-cobros,
+.lista-procesos,
+.lista-suspension,
+.lista-cores {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lista-pagos li {
+  display: grid;
+  grid-template-columns: 130px 100px 1fr 190px 100px 36px;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid #eef0f4;
+  font-size: 0.88rem;
+}
+
+.lista-pagos .autor {
+  color: #667085;
+}
+
+.vacio {
+  color: #98a2b3;
+  font-size: 0.9rem;
+}
+
+/* ---------- Secciones ---------- */
+
+.detalle-seccion {
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+.detalle-seccion h3 {
+  margin: 0 0 10px;
+}
+
+.lista-cobros li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 6px 0;
+  border-bottom: 1px solid #eef0f4;
+}
+
+.servicio-ref {
+  color: #667085;
+  font-size: 0.88rem;
+}
+
+.form-linea {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.form-linea input {
+  flex: 1;
+  min-width: 140px;
+}
+
+.lista-procesos {
+  margin-top: 10px;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.lista-procesos li {
+  padding: 6px 0;
+  border-bottom: 1px solid #eef0f4;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+}
+
+/* ---------- Modales ---------- */
+
+.cl-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(23, 32, 51, 0.45);
+}
+
+.cl-modal-contenido {
+  width: min(860px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 22px 24px;
+}
+
+.cl-modal-pequeno {
+  width: min(440px, 100%);
+}
+
+/* ---------- Formulario ---------- */
+
+.cliente-formulario h2,
+.pago-modal h2 {
+  margin: 0 0 14px;
+}
+
+.cliente-formulario fieldset {
+  border: 1px solid #e4e7ec;
+  border-radius: 10px;
+  margin: 0 0 14px;
+  padding: 10px 14px 14px;
+}
+
+.cliente-formulario legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.cf-grilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px 12px;
+}
+
+.cf-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.cf-grilla .cf-campo {
+  margin-bottom: 0;
+}
+
+.cf-campo span {
+  font-size: 0.85rem;
+  color: #475569;
+}
+
+.cf-ancho {
+  grid-column: span 2;
+}
+
+.cf-tipo {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 10px;
+}
+
+.cf-tipo label,
+.cf-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin: 4px 0;
+}
+
+.cf-nota {
+  color: #667085;
+  font-size: 0.88rem;
+}
+
+.cf-botones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.clientes-error {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+/* ---------- Pago ---------- */
+
+.pago-deuda {
+  margin: 0 0 12px;
+  font-size: 1.05rem;
+}
+
+.pago-tipos {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.pago-tipos label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.pago-tipos label.activo {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.pago-info {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.9rem;
+}
+
+/* ---------- Cores ---------- */
+
+.cores-encabezado {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.cores-encabezado h2 {
+  margin: 0;
+}
+
+.lista-cores li {
+  display: grid;
+  grid-template-columns: 140px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #eef0f4;
+}
+
+.lista-cores em {
+  color: #b45309;
+  font-style: normal;
+}
+
+.cores-detalle h4 {
+  margin: 16px 0 6px;
+}
+
+.lista-suspension li {
+  display: grid;
+  grid-template-columns: 1fr 120px 130px 100px;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid #eef0f4;
+  font-size: 0.9rem;
+}
+
+.cores-pie {
+  margin-top: 18px;
+}
+
+/* ---------- Clave de administrador ---------- */
+
+.clave-admin {
+  text-align: center;
+}
+
+.clave-admin-icono {
+  color: #2563eb;
+}
+
+.clave-admin h2 {
+  margin: 8px 0 4px;
+}
+
+.clave-admin p {
+  margin: 0 0 14px;
+  color: #667085;
+}
+
+.clave-admin input {
+  width: 100%;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+.clave-admin .cf-botones {
+  justify-content: center;
+}
+
+/* ---------- Reportes ---------- */
+
+.cl-modal-grande {
+  width: min(1280px, 100%);
+  height: 92vh;
+}
+
+.rep-acciones {
+  display: flex;
+  gap: 4px;
+}
+
+.rep-pestanas {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0 18px;
+  border-bottom: 1px solid #e4e7ec;
+}
+
+.clientes .rep-pestanas button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 10px 16px;
+  color: #667085;
+}
+
+.clientes .rep-pestanas button.activa {
+  border-bottom-color: #2563eb;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.rep-rango,
+.rep-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.rep-filtros .rep-rango {
+  margin-bottom: 0;
+}
+
+.rep-rango label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.rep-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.rep-tarjeta {
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.rep-tarjeta small {
+  display: block;
+  color: #667085;
+}
+
+.rep-tarjeta strong {
+  display: block;
+  margin: 4px 0;
+  font-size: 1.55rem;
+}
+
+.rep-tarjeta span {
+  color: #475569;
+  font-size: 0.88rem;
+}
+
+.rep-tarjeta.bien strong {
+  color: #166534;
+}
+
+.rep-tarjeta.alerta strong {
+  color: #b91c1c;
+}
+
+.rep-columnas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 18px;
+}
+
+.reportes h3 {
+  margin: 18px 0 8px;
+  font-size: 1rem;
+}
+
+.rep-tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.rep-tabla th,
+.rep-tabla td {
+  padding: 7px 8px;
+  border-bottom: 1px solid #eef0f4;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.rep-tabla th {
+  background: #f8f9fc;
+  color: #667085;
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+}
+
+.rep-tabla .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rep-tabla .ancho {
+  width: 30%;
+}
+
+.rep-barra {
+  display: inline-block;
+  width: 100%;
+  min-width: 60px;
+  height: 8px;
+  border-radius: 4px;
+  background: #eef0f4;
+  vertical-align: middle;
+}
+
+.rep-tabla td.num .rep-barra {
+  width: 80px;
+  margin-left: 6px;
+}
+
+.rep-barra span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #2563eb;
+}
+
+.rep-fila-clic {
+  cursor: pointer;
+}
+
+.rep-fila-clic:hover {
+  background: #f8f9fc;
+}
+
+.rep-detalle td {
+  background: #f8f9fc;
+  font-size: 0.85rem;
+  color: #475569;
+}
+
+.rep-detalle span {
+  display: block;
+  margin: 2px 0;
+}
+
+.rep-tipo {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: #e5e7eb;
+  color: #374151;
+  white-space: nowrap;
+}
+
+.rep-tipo-pago {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.rep-tipo-ajuste {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.rep-tipo-suspensión,
+.rep-tipo-retiro {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.rep-tipo-activación,
+.rep-tipo-instalación {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+/* Ubicación de cada servicio */
+.servicio-ubicacion {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: #475569;
+  font-size: 0.92rem;
+}
+
+/* Valor forzado (solo lectura), ej: Zona según el nodo */
+.cf-forzado {
+  padding: 8px 10px;
+  border: 1px dashed #d0d5dd;
+  border-radius: 8px;
+  background: #f8f9fc;
+  color: #475569;
+  min-height: 20px;
+}
+
+/* Confirmación de transferencias en Movimientos */
+.rep-check,
+.rep-confirmado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.rep-confirmado {
+  color: #166534;
+  font-weight: 600;
+}
+
+.rep-confirmado.no {
+  color: #b91c1c;
+}
+
+.sin-confirmar {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+/* Fecha y hora del comprobante tecleadas */
+.pago-fecha-hora {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 96px;
+  align-items: end;
+  gap: 8px;
+}
+
+/* Las cajas ocupan solo su columna, sin desbordar el formulario */
+.pago-fecha-hora input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.clientes .pago-ayer {
+  margin-bottom: 10px;
+}
+
+/* Casilla "Pago Verificado" más grande */
+.pago-verificado {
+  font-weight: 600;
+}
+
+.pago-verificado input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+
+/* ---------- Servicio: precio al frente del plan, datos en una línea ---------- */
+.servicio-encabezado h3 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.servicio-precio {
+  font-size: 1.15rem;
+  color: #172033;
+}
+
+.servicio-impuesto {
+  color: #667085;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.servicio-datos {
+  align-items: center;
+  gap: 6px 16px;
+  margin: 8px 0 12px;
+}
+
+.servicio-datos .servicio-ubicacion {
+  margin: 0;
+  display: inline-flex;
+}
+
+/* Otros cobros dentro de la tabla de facturas */
+.tabla-facturas .col-icono {
+  width: 36px;
+  padding: 2px 4px;
+  text-align: center;
+}
+
+.tabla-facturas .fila-cobro td:first-child {
+  color: #7a2e0e;
+}
+
+/* Tareas dentro de la tarjeta del servicio */
+.servicio-tareas {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed #e4e7ec;
+}
+
+.servicio-tareas h4 {
+  margin: 0 0 6px;
+}
+
+.form-linea .tarea-accion {
+  flex: 0 0 170px;
+}
+
+.form-linea .tarea-valor {
+  flex: 0 0 150px;
+  min-width: 120px;
+}
+
+/* ---------- Modal de datos de red (Pedir IP / datos faltantes) ---------- */
+/* Lleva también la clase "clientes" para tener los mismos estilos en
+   cualquier pantalla (Tareas, Clientes...), sin el fondo de la página */
+.cl-modal.datos-red-fondo {
+  z-index: 2000; /* encima de cualquier otra ventana */
+  min-height: 0;
+  padding: 20px;
+  background: rgba(23, 32, 51, 0.45);
+}
+
+.cl-modal-contenido.datos-red {
+  width: min(760px, 96vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.datos-red h2 {
+  margin: 0 0 6px;
+}
+
+.datos-red h3 {
+  margin: 14px 0 4px;
+  font-size: 1rem;
+}
+
+.datos-red-info {
+  margin: 0 0 10px;
+  color: #475569;
+}
+
+.datos-red-aviso {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.9rem;
+}
+
+.datos-red-nota {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-size: 1.05rem;
+}
+
+.datos-red-respuesta {
+  margin: 0 0 12px;
+}
+
+.datos-red-respuesta textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  font: inherit;
+  resize: vertical;
+}
+
+.datos-red-respuesta small {
+  align-self: flex-end;
+  color: #667085;
+}
+
+/* ---------- Caja Diaria ---------- */
+.cl-modal-contenido.caja-diaria {
+  width: min(680px, 96vw);
+}
+
+.caja-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.caja-encabezado h2,
+.caja-diaria h3 {
+  margin: 0;
+}
+
+.caja-diaria h3 {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.caja-cifras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.caja-cifras > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.caja-cifras small {
+  color: #667085;
+}
+
+.caja-cifras strong {
+  font-size: 1.6rem;
+}
+
+.caja-cifras span {
+  color: #667085;
+  font-size: 0.85rem;
+}
+
+.caja-cifras .caja-debe-tener {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.caja-cifras .caja-debe-tener strong {
+  color: #047857;
+}
+
+.caja-gasto input:first-child {
+  flex: 0 0 110px;
+}
+
+.caja-gasto input[type="number"] {
+  flex: 0 0 130px;
+}
+
+.caja-acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.caja-cerrar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fff7f7;
+}
+
+.caja-cerrar label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.caja-info {
+  color: #475569;
+}
+
+.caja-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.caja-lista li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.caja-lista li b {
+  flex: 1;
+}
+
+.caja-ocupada {
+  color: #667085;
+}
+
+/* Reporte de caja */
+.rep-caja-dia {
+  max-width: 460px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid #e4e7ec;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.rep-caja-dia h3 {
+  margin: 0 0 8px;
+}
+
+.rep-caja-dia p {
+  margin: 3px 0;
+}
+
+.rep-caja-mas {
+  color: #047857;
+}
+
+.rep-caja-menos {
+  color: #b42318;
+}
+
+.rep-caja-final {
+  margin-top: 8px !important;
+  padding-top: 6px;
+  border-top: 1px solid #e4e7ec;
+}
+
+.rep-caja-entregas {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: #667085;
+  font-size: 0.85rem;
+}
+
+.caja-entregada {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  background: #eff6ff;
+}
+
+.caja-entregada p {
+  margin: 0 0 8px;
+}
+
+/* ---------- Ceder servicio ---------- */
+.cl-modal-contenido.ceder-servicio {
+  width: min(620px, 96vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ceder-opciones {
+  display: flex;
+  gap: 18px;
+}
+
+.ceder-opciones label,
+.ceder-encontrados label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ceder-buscar {
+  padding: 9px 11px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.ceder-encontrados {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ceder-encontrados li {
+  padding: 8px 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.ceder-encontrados span {
+  color: #667085;
+  font-size: 0.9rem;
+}
+
+.ceder-nada {
+  margin: 0;
+  color: #b42318;
+}
+
+/* Nuevo cliente: encima del buscador */
+.clientes-lista .nuevo-cliente {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 9px 14px;
+}
+
+/* Fracción de la suspensión: no se suma a la deuda */
+.tabla-facturas .fila-fraccion td {
+  color: #98a2b3;
+}
+
+.tabla-facturas .fila-fraccion small {
+  font-style: italic;
+}
+
+/* Efectivo sin caja: no se puede elegir */
+.pago-tipos label.bloqueado {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* =========================================================
+   Pantalla Clientes
+   - Escritorio: todo cabe en la pantalla; la lista y el detalle
+     tienen su scroll, y Procesos ocupa lo que queda con el suyo.
+   - Celular: primero solo la lista; al tocar un cliente solo la
+     ficha, con "← Clientes" para volver (se conserva la búsqueda).
+   ========================================================= */
+
+.clientes-afinar {
+  margin: 8px 2px 0;
+  color: #b54708;
+  font-size: 0.85rem;
+}
+
+.clientes .volver-lista {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  main.clientes-pantalla {
+    height: 100vh;
+    min-height: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .clientes-pantalla .clientes-cuerpo {
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+  }
+
+  .clientes-pantalla .clientes-lista {
+    position: static;
+    max-height: none;
+    min-height: 0;
+    box-sizing: border-box;
+  }
+
+  .clientes-pantalla .clientes-detalle-contenedor {
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .clientes-pantalla .cliente-detalle {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .clientes-pantalla .seccion-procesos {
+    flex: 1 1 0;
+    min-height: 170px; /* unas 4 líneas como mínimo */
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+
+  .clientes-pantalla .seccion-procesos .lista-procesos {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
+@media (max-width: 900px) {
+  main.clientes-pantalla {
+    padding: 12px;
+  }
+
+  .clientes-pantalla .clientes-lista {
+    position: static;
+    max-height: none;
+  }
+
+  .clientes-pantalla .clientes-detalle-contenedor {
+    min-width: 0;
+  }
+
+  .clientes-pantalla:not(.con-detalle) .clientes-detalle-contenedor,
+  .clientes-pantalla.con-detalle .clientes-lista {
+    display: none;
+  }
+
+  .clientes-pantalla .volver-lista {
+    display: inline-flex;
+    margin-bottom: 10px;
+  }
+}
+
+/* =========================================================
+   Enviar facturas por WhatsApp (de a un cliente)
+   ========================================================= */
+.envio-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.envio-filtros {
+  display: flex;
+  gap: 8px;
+}
+
+.envio-filtros label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.envio-filtros label.activo {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+
+.envio-contador {
+  margin-left: auto;
+}
+
+.envio-tarjeta {
+  border: 1px solid #94a3b8;
+  border-radius: 10px;
+  padding: 16px;
+}
+
+.envio-tarjeta header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.envio-tarjeta h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.envio-mensaje {
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 0.9rem;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.envio-botones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.envio-botones button,
+.envio-barra button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* =========================================================
+   Tarjeta de servicio: se ve claro dónde empieza y termina cada uno
+   - borde más marcado y sombra suave
+   - franja azul a la izquierda (el mismo azul del botón Pagó)
+   - encabezado con fondo propio y "Servicio 1 de 2"
+   ========================================================= */
+.servicio-card {
+  border: 1.5px solid #cbd5e1;
+  border-left: 6px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 0 16px 14px;
+  margin-bottom: 24px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.servicio-card > .servicio-encabezado {
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -16px 12px;
+  padding: 10px 16px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.servicio-card > .servicio-encabezado h3 {
+  margin: 0;
+}
+
+.servicio-numero {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+/* =========================================================
+   Reportes → IP sin cliente (ARP de cada Core)
+   ========================================================= */
+.ips-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.ips-barra button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ips-puente {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fef3f2;
+  color: #b42318;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.ips-puente.en-linea {
+  background: #ecfdf3;
+  color: #067647;
+}
+
+.ips-resumen {
+  color: #475467;
+  font-size: 0.9rem;
+}
+
+.ips-rojo {
+  color: #b42318;
+}
+
+.ips-tabla tr.ip-roja td {
+  color: #b42318;
+  background: #fef3f2;
+}
+
+.ips-tabla tr.ip-sistema td {
+  color: #667085;
+}
+
+.ips-pendiente {
+  color: #b54708;
+  font-size: 0.85rem;
+}
+
+.ips-tabla .ips-suspender {
+  padding: 4px 10px;
+  font-size: 0.85rem;
+}
+
+/* NUIP / NIT en el encabezado de la ficha */
+.detalle-documento {
+  font-weight: 600;
+  color: #334155;
+}
+
+.detalle-documento.falta {
+  font-weight: 500;
+  color: #b42318;
+}
+
+/* Datos de red: IP actual y rango de la interface */
+.datos-red-actual,
+.datos-red-rango {
+  margin: 4px 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 0.9rem;
+}
+
+.datos-red-rango.sin-puente {
+  background: #fff7ed;
+}
+
+.datos-red-cambio {
+  color: #b54708;
+  font-weight: 600;
+}
+
+.datos-red-link {
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #2563eb;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-decoration: underline;
+}

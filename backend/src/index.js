@@ -7,6 +7,10 @@ import { fileURLToPath } from "url";
 import eventosRoutes from "./routes/eventos.routes.js";
 import usuarioRoutes from "./routes/usuario.routes.js";
 import tareaRoutes from "./routes/tarea.routes.js";
+import clienteRoutes from "./routes/cliente.routes.js";
+import reporteRoutes from "./routes/reporte.routes.js";
+import cajaRoutes from "./routes/caja.routes.js";
+import puenteRoutes from "./routes/puente.routes.js";
 
 dotenv.config();
 
@@ -21,7 +25,7 @@ const __dirname = path.dirname(__filename);
 const frontendPath = path.resolve(__dirname, "../../frontend/dist");
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "20mb" })); // las copias de respaldo pueden ser grandes
 
 // API
 app.get("/api/health", (req, res) => {
@@ -33,6 +37,10 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/usuarios", usuarioRoutes);
 app.use("/api/tareas", tareaRoutes);
+app.use("/api/clientes", clienteRoutes);
+app.use("/api/reportes", reporteRoutes);
+app.use("/api/cajas", cajaRoutes);
+app.use("/api/puente", puenteRoutes); // programa puente con los MikroTik
 app.use("/api/eventos", eventosRoutes);
 
 // Servir frontend
