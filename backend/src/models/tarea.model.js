@@ -2,18 +2,13 @@ import mongoose from "mongoose";
 
 const tareaSchema = new mongoose.Schema(
   {
-    doc: {
-      type: Number,
-      required: false
-    },
-
     // Cliente y servicio a los que pertenece la tarea.
     // Los datos de abajo (cliente, dirección, zona, teléfonos, IP, plan,
     // debe/valor) se llenan desde el cliente y se muestran en vivo.
     clienteId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Cliente",
-      default: null
+      required: true
     },
 
     servicioId: {
@@ -184,30 +179,6 @@ const tareaSchema = new mongoose.Schema(
 
     historial: {
       type: [String],
-      default: []
-    },
-
-    grupo: {
-      type: [
-        {
-          nombre: {
-            type: String,
-            trim: true
-          },
-          telefono: {
-            type: String,
-            trim: true
-          },
-          ip: {
-            type: String,
-            trim: true
-          },
-          realizado: {
-          type: Boolean,
-          default: false
-          }
-        }
-      ],
       default: []
     },
 

@@ -20,121 +20,7 @@ import { hoyColombia } from "../utils/facturacion.js";
 
 
 
-function parseCSV(csv) {
-  const filas = [];
-  let fila = [];
-  let valor = "";
-  let dentroComillas = false;
-
-  for (let i = 0; i < csv.length; i++) {
-    const caracter = csv[i];
-    const siguiente = csv[i + 1];
-
-    if (caracter === '"') {
-      if (dentroComillas && siguiente === '"') {
-        valor += '"';
-        i++;
-      } else {
-        dentroComillas = !dentroComillas;
-      }
-    } else if (caracter === "," && !dentroComillas) {
-      fila.push(valor);
-      valor = "";
-    } else if (
-      (caracter === "\n" || caracter === "\r") &&
-      !dentroComillas
-    ) {
-      if (caracter === "\r" && siguiente === "\n") {
-        i++;
-      }
-
-      fila.push(valor);
-      valor = "";
-
-      if (fila.some((celda) => celda !== "")) {
-        filas.push(fila);
-      }
-
-      fila = [];
-    } else {
-      valor += caracter;
-    }
-  }
-
-  if (valor !== "" || fila.length > 0) {
-    fila.push(valor);
-
-    if (fila.some((celda) => celda !== "")) {
-      filas.push(fila);
-    }
-  }
-
-  return filas;
-}
-
 const router = Router();
-
-/*
-  ============================================================
-  REVISIONES: IP OBLIGATORIA Y UNA SOLA PENDIENTE POR SECTOR
-  Dos IP son del mismo sector si comparten los 3 primeros octetos.
-  Ejemplo: 10.70.10.4 y 10.70.10.85 sí; 10.70.11.4 no.
-  ============================================================
-*/
-
-const MENSAJE_IP_REVISION =
-  "La IP del router es obligatoria para una Revisión";
-
-const mensajeSector = (cliente) =>
-  `Ya hay una revisión pendiente en ese mismo sector (${cliente}). ¿Desea agruparla?`;
-
-/*
-  Respuesta cuando hay otra revisión en el mismo sector.
-  Ya no es obligatorio agrupar: el frontend pregunta al usuario y,
-  si decide no agrupar, reenvía la petición con
-  "crearIndependiente: true" para crearla de forma independiente.
-*/
-const responderSector = (res, existente) =>
-  res.status(409).json({
-    mensaje: mensajeSector(existente.cliente),
-    requiereConfirmacion: true,
-    revisionSector: existente.cliente,
-  });
-
-const prefijoSector = (ip) => {
-  const coincidencia = String(ip ?? "")
-    .trim()
-    .match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
-
-  return coincidencia ? coincidencia[1] : null;
-};
-
-/*
-  Busca una Revision Pendiente o Pospuesta cuyo IP (o el de alguno
-  de sus clientes agrupados) tenga los mismos 3 primeros octetos.
-*/
-const buscarRevisionDelSector = async (ips, excluirId = null) => {
-  const prefijos = [...new Set(ips.map(prefijoSector).filter(Boolean))];
-
-  if (prefijos.length === 0) return null;
-
-  const patrones = prefijos.map(
-    (prefijo) => new RegExp(`^${prefijo.replace(/\./g, "\\.")}\\.`)
-  );
-
-  const filtro = {
-    accion: "Revision",
-    estado: { $in: ["Pendiente", "Pospuesto"] },
-    clienteId: null, // solo tareas del Excel: las de la plataforma van aparte
-    $or: [{ ip: { $in: patrones } }, { "grupo.ip": { $in: patrones } }],
-  };
-
-  if (excluirId) {
-    filtro._id = { $ne: excluirId };
-  }
-
-  return Tarea.findOne(filtro).select("cliente");
-};
 
 /*
   ============================================================
@@ -171,127 +57,6 @@ const limpiarLlamadoTecnico = async (tecnicoId) => {
 
   await Tarea.updateMany(filtro, { $set: { llamado: false } });
 };
-
-/*
-  CREAR TAREA
-  POST /api/tareas
-*/
-router.post("/", async (req, res) => {
-  try {
-    const cuerpo = { ...req.body };
-    const crearIndependiente = cuerpo.crearIndependiente === true;
-    delete cuerpo.crearIndependiente;
-    delete cuerpo.llamado;
-
-
-    /*
-      ============================================================
-      ASIGNACIÓN AUTOMÁTICA DE ORDEN AL CREAR LA TAREA
-      ============================================================
-    */
-
-    const tecnicoNuevo = cuerpo.tecnico
-      ? cuerpo.tecnico.toString()
-      : null;
-
-    if (tecnicoNuevo) {
-      /*
-        ----------------------------------------------------------
-        Verificar que el _id del técnico sea válido
-        ----------------------------------------------------------
-      */
-
-      if (!mongoose.Types.ObjectId.isValid(tecnicoNuevo)) {
-        return res.status(400).json({
-          mensaje: "El _id del técnico no es válido",
-        });
-      }
-
-      /*
-        ----------------------------------------------------------
-        Verificar que el usuario exista y tenga perfil Tecnico
-        ----------------------------------------------------------
-      */
-
-      const tecnico = await Usuario.findById(tecnicoNuevo).select(
-        "nombre perfil"
-      );
-
-      if (!tecnico) {
-        return res.status(404).json({
-          mensaje: "El técnico no existe",
-        });
-      }
-
-      if (tecnico.perfil !== "Tecnico") {
-        return res.status(400).json({
-          mensaje: "El usuario seleccionado no es un técnico",
-        });
-      }
-
-      /*
-        ----------------------------------------------------------
-        Buscar la última posición del técnico
-        ----------------------------------------------------------
-      */
-
-      const ultimaTarea = await Tarea.findOne({
-        tecnico: tecnicoNuevo,
-        ordenTecnico: {
-          $ne: null,
-        },
-      }).sort({
-        ordenTecnico: -1,
-      });
-
-      const ultimaPosicion = ultimaTarea?.ordenTecnico ?? 0;
-
-      /*
-        La nueva tarea queda al final.
-      */
-      cuerpo.tecnico = tecnicoNuevo;
-      cuerpo.ordenTecnico = ultimaPosicion + 1;
-    } else {
-      /*
-        ----------------------------------------------------------
-        Si la tarea se crea sin técnico, no tiene posición.
-        ----------------------------------------------------------
-      */
-
-      cuerpo.tecnico = null;
-      cuerpo.ordenTecnico = null;
-    }
-
-    // REVISIÓN: IP obligatoria y una sola pendiente por sector
-    if (cuerpo.accion === "Revision") {
-      if (!cuerpo.ip) {
-        return res.status(400).json({ mensaje: MENSAJE_IP_REVISION });
-      }
-
-      const ips = [
-        cuerpo.ip,
-        ...(Array.isArray(cuerpo.grupo) ? cuerpo.grupo : []).map((c) => c.ip),
-      ];
-
-      const existente = crearIndependiente
-        ? null
-        : await buscarRevisionDelSector(ips);
-
-      if (existente) {
-        return responderSector(res, existente);
-      }
-    }
-
-    const tarea = await Tarea.create(cuerpo);
-     notificarCambio("creada", tarea._id); 
-    res.status(201).json(tarea);
-  } catch (error) {
-    res.status(400).json({
-      mensaje: "No se pudo crear la tarea",
-      error: error.message,
-    });
-  }
-});
 
 /*
   PEDIR IP (técnico)
@@ -444,7 +209,6 @@ router.put("/:id", async (req, res) => {
     }
 
     // El creador, el marcado y el llamado no se modifican desde la edición general
-    const crearIndependiente = cuerpo.crearIndependiente === true;
     delete cuerpo.crearIndependiente;
     delete cuerpo.creador;
     delete cuerpo.marcado;
@@ -452,15 +216,14 @@ router.put("/:id", async (req, res) => {
     delete cuerpo.solicitudIp; // solo con /pedir-ip y el modal de datos de red
     delete cuerpo.red;
 
-    // Tarea de un cliente: estos datos salen de la ficha del cliente.
+    // Estos datos salen de la ficha del cliente.
     // Debe / Valor se cambian con PATCH /:id/cobro.
-    if (tareaActual.clienteId) {
-      for (const campo of [
-        "cliente", "direccion", "zona", "telefono", "telefono2", "ip", "ip2", "plan",
-        "instalacion", "debe", "valor", "clienteId", "servicioId", "otroCobro", "direccionNueva",
-      ]) {
-        delete cuerpo[campo];
-      }
+    for (const campo of [
+      "cliente", "direccion", "zona", "telefono", "telefono2", "ip", "ip2", "plan",
+      "instalacion", "debe", "valor", "clienteId", "servicioId", "otroCobro", "direccionNueva",
+      "grupo", "doc",
+    ]) {
+      delete cuerpo[campo];
     }
 
         /*
@@ -476,70 +239,6 @@ router.put("/:id", async (req, res) => {
         return res.status(400).json({
           mensaje: "No puede modificar información de una tarea Finalizada",
         });
-      }
-    }
-
-    /*
-      ============================================================
-      GRUPO: conservar "realizado" del servidor
-      Los chulos solo se cambian con PATCH /:id/grupo/:clienteId.
-      Si el cliente ya existe (trae _id) se respeta lo que hay en
-      la base de datos; si es nuevo se toma lo que envíe (o false).
-      ============================================================
-    */
-
-    if (Array.isArray(cuerpo.grupo)) {
-      const realizadoActual = new Map(
-        (tareaActual.grupo || []).map((cliente) => [
-          String(cliente._id),
-          cliente.realizado === true,
-        ])
-      );
-
-      cuerpo.grupo = cuerpo.grupo.map((cliente) => {
-        const clienteId = cliente._id ? String(cliente._id) : null;
-
-        return {
-          ...cliente,
-          realizado:
-            clienteId && realizadoActual.has(clienteId)
-              ? realizadoActual.get(clienteId)
-              : cliente.realizado === true,
-        };
-      });
-    }
-
-        // REVISIÓN: solo se valida si cambia la acción o la IP
-    const accionFinal = cuerpo.accion ?? tareaActual.accion;
-
-    const cambiaAccion =
-      cuerpo.accion !== undefined && cuerpo.accion !== tareaActual.accion;
-
-    const enviaIp = Object.prototype.hasOwnProperty.call(cuerpo, "ip");
-
-    const cambiaIp =
-      enviaIp && (cuerpo.ip || null) !== (tareaActual.ip || null);
-
-    if (accionFinal === "Revision" && (cambiaAccion || cambiaIp)) {
-      const ipFinal = enviaIp ? cuerpo.ip : tareaActual.ip;
-
-      if (!ipFinal) {
-        return res.status(400).json({ mensaje: MENSAJE_IP_REVISION });
-      }
-
-      const clientesGrupo = Array.isArray(cuerpo.grupo)
-        ? cuerpo.grupo
-        : tareaActual.grupo || [];
-
-      const existente = crearIndependiente
-        ? null
-        : await buscarRevisionDelSector(
-            [ipFinal, ...clientesGrupo.map((c) => c.ip)],
-            id
-          );
-
-      if (existente) {
-        return responderSector(res, existente);
       }
     }
 
@@ -1344,84 +1043,6 @@ router.get("/tecnico/:usuarioId/siguiente", async (req, res) => {
 });
 
 /*
-  BUSCAR TAREA POR NOMBRE EXACTO
-  GET /api/tareas/cliente/:nombre
-*/
-router.get("/cliente/:nombre", async (req, res) => {
-  try {
-    const { nombre } = req.params;
-
-    const tarea = await Tarea.findOne({
-      cliente: nombre
-    }).populate("tecnico", "nombre perfil");
-
-    if (!tarea) {
-      return res.status(404).json({
-        mensaje: "No existe una tarea con ese nombre"
-      });
-    }
-
-    res.json(tarea);
-  } catch (error) {
-    res.status(500).json({
-      mensaje: "Error buscando tarea por nombre",
-      error: error.message
-    });
-  }
-});
-
-/*
-  BUSCAR TAREA POR CLIENTE EN GOOGLE SHEETS
-  GET /api/tareas/cliente-excel/:nombre
-*/
-
-router.get("/cliente-excel/:nombre", async (req, res) => {
-  try {
-    const { nombre } = req.params;
-
-    const url =
-      "https://docs.google.com/spreadsheets/d/1_TuFeRtd0JJ0MduVBIxxzdCxbSOYrP_t/gviz/tq?tqx=out:csv&sheet=V2";
-
-    const respuesta = await fetch(url);
-
-    if (!respuesta.ok) {
-      throw new Error(
-        `Google Sheets respondió con estado ${respuesta.status}`,
-      );
-    }
-
-    const csv = await respuesta.text();
-
-    const filas = parseCSV(csv);
-
-    const filaEncontrada = filas.find((fila) => fila[1] === nombre);
-
-    if (!filaEncontrada) {
-      return res.status(404).json({
-        mensaje: "No existe ese cliente en Google Sheets",
-      });
-    }
-
-    res.json({
-      encontrado: true,
-      cliente: filaEncontrada[1] ?? "",
-      direccion: filaEncontrada[33] ?? "",
-      telefono: filaEncontrada[21] ?? "",
-      ip: filaEncontrada[2] ?? "",
-      ip2: filaEncontrada[3] ?? "",
-      plan: filaEncontrada[30] ?? "",
-    });
-  } catch (error) {
-    console.error("Error consultando Google Sheets:", error);
-
-    res.status(500).json({
-      mensaje: "Error consultando Google Sheets",
-      error: error.message,
-    });
-  }
-});
-
-/*
   BUSCAR TAREA POR _id
   GET /api/tareas/:id
 */
@@ -1452,54 +1073,6 @@ router.get("/:id", async (req, res) => {
   } catch (error) {
     res.status(500).json({
       mensaje: "Error buscando tarea",
-      error: error.message
-    });
-  }
-});
-
-/*
-  MARCAR / DESMARCAR UN CLIENTE DEL GRUPO
-  PATCH /api/tareas/:id/grupo/:clienteId
-  body: { "realizado": true | false }
-*/
-router.patch("/:id/grupo/:clienteId", async (req, res) => {
-  try {
-    const { id, clienteId } = req.params;
-    const { realizado } = req.body;
-
-    if (
-      !mongoose.Types.ObjectId.isValid(id) ||
-      !mongoose.Types.ObjectId.isValid(clienteId)
-    ) {
-      return res.status(400).json({
-        mensaje: "El _id no es válido"
-      });
-    }
-
-    if (typeof realizado !== "boolean") {
-      return res.status(400).json({
-        mensaje: "El campo realizado debe ser true o false"
-      });
-    }
-
-    const tarea = await Tarea.findOneAndUpdate(
-      { _id: id, "grupo._id": clienteId },
-      { $set: { "grupo.$.realizado": realizado } },
-      { new: true }
-    ).populate("tecnico", "nombre perfil");
-
-    if (!tarea) {
-      return res.status(404).json({
-        mensaje: "La tarea o el cliente del grupo no existe"
-      });
-    }
-
-    notificarCambio("grupo", id);
-
-    res.json(tarea);
-  } catch (error) {
-    res.status(400).json({
-      mensaje: "No se pudo actualizar el cliente del grupo",
       error: error.message
     });
   }
@@ -1596,98 +1169,6 @@ router.patch("/:id/llamado", async (req, res) => {
   } catch (error) {
     res.status(400).json({
       mensaje: "No se pudo marcar la llamada",
-      error: error.message
-    });
-  }
-});
-
-/*
-  NUEVA TAREA SOBRE UN CLIENTE EXISTENTE
-  PATCH /api/tareas/:id/nueva
-  body: { accion, solicitud, vence }
-*/
-router.patch("/:id/nueva", async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { accion, solicitud, vence } = req.body;
-    const crearIndependiente = req.body.crearIndependiente === true;
-
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({
-        mensaje: "El _id de la tarea no es válido"
-      });
-    }
-
-    if (!Tarea.schema.path("accion").enumValues.includes(accion)) {
-      return res.status(400).json({
-        mensaje: "La acción no es válida"
-      });
-    }
-
-    const fechaSolicitud = new Date(solicitud);
-    const fechaVence = new Date(vence);
-
-    if (isNaN(fechaSolicitud) || isNaN(fechaVence)) {
-      return res.status(400).json({
-        mensaje: "Las fechas no son válidas"
-      });
-    }
-
-    const tareaActual = await Tarea.findById(id);
-
-    if (!tareaActual) {
-      return res.status(404).json({
-        mensaje: "tarea no existe"
-      });
-    }
-
-    if (!["Realizado", "Cancelado"].includes(tareaActual.estado)) {
-      return res.status(400).json({
-        mensaje: "Solo se puede crear una nueva tarea desde una tarea Realizada o Cancelada"
-      });
-    }
-
-    // Revisión: se permite crear aunque el cliente no tenga IP.
-    // Solo se verifica el sector si hay alguna IP registrada.
-    if (accion === "Revision" && !crearIndependiente) {
-      const existente = await buscarRevisionDelSector(
-        [tareaActual.ip, ...(tareaActual.grupo || []).map((c) => c.ip)],
-        id
-      );
-
-      if (existente) {
-        return responderSector(res, existente);
-      }
-    }
-
-    const tarea = await Tarea.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          accion,
-          estado: "Pendiente",
-          solicitud: fechaSolicitud,
-          vence: fechaVence,
-          tecnico: null,
-          ordenTecnico: null,
-          llamado: false
-        },
-        $push: {
-          historial: "🔹🔹Nuevo Registro🔹🔹"
-        }
-      },
-      {
-        new: true,
-        runValidators: true
-      }
-    ).populate("tecnico", "nombre perfil");
-
-    notificarCambio("nueva", id);
-
-    res.json(tarea);
-  } catch (error) {
-    res.status(400).json({
-      mensaje: "No se pudo crear la nueva tarea",
       error: error.message
     });
   }

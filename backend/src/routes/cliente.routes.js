@@ -1765,7 +1765,7 @@ router.post("/:id/pendientes", async (req, res) => {
         res,
         400,
         `Ya tiene una tarea pendiente: ${abierta.accion}` +
-          (abierta.agrupadaCon ? ` (agrupada con ${abierta.agrupadaCon})` : abierta.tecnico ? ` (${abierta.tecnico})` : "") +
+          (abierta.tecnico ? ` (${abierta.tecnico})` : "") +
           ". Para crear otra, debe finalizarse o eliminarse"
       );
     }

@@ -6,7 +6,6 @@
   abiertas del mismo sector (tres primeras partes de la IP, ej:
   172.21.12.x) se muestran juntas en Tareas y en la ruta del
   técnico, y se asignan al mismo técnico como una sola parada.
-  Las tareas del Excel (sin clienteId) no entran aquí.
   (Misma lógica que backend/src/utils/sectorRevision.js)
   ============================================================
 */

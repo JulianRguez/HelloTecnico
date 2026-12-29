@@ -3,11 +3,14 @@
   Uso (desde la carpeta backend):  npm run tareas-pendientes
   Una línea por tarea (Pendiente y Pospuesto), agrupadas por técnico y
   ordenadas por zona y fecha de vencimiento. Se muestra en la consola y
-  se guarda en backend/tareas-pendientes.txt. No cambia nada.
+  se guarda en backend/tareas-pendientes.txt (para WhatsApp) y en
+  backend/tareas-pendientes.xlsx (una columna por dato, para Excel).
+  No cambia nada.
 */
 import fs from "fs";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
+import ExcelJS from "exceljs";
 import Tarea from "../src/models/tarea.model.js";
 import Usuario from "../src/models/usuario.model.js";
 
@@ -67,7 +70,61 @@ const main = async () => {
   const texto = salida.join("\n");
   fs.writeFileSync("tareas-pendientes.txt", texto, "utf8");
   console.log(texto);
-  console.log("\nGuardado en backend/tareas-pendientes.txt");
+
+  // Excel: una fila por tarea, una columna por dato
+  const libro = new ExcelJS.Workbook();
+  const hoja = libro.addWorksheet("Tareas pendientes", { views: [{ state: "frozen", ySplit: 1 }] });
+  hoja.columns = [
+    { header: "Técnico", key: "tecnico", width: 14 },
+    { header: "#", key: "n", width: 5 },
+    { header: "Acción", key: "accion", width: 16 },
+    { header: "Estado", key: "estado", width: 11 },
+    { header: "Cliente", key: "cliente", width: 34 },
+    { header: "Teléfono", key: "telefono", width: 13 },
+    { header: "Teléfono 2", key: "telefono2", width: 13 },
+    { header: "Dirección", key: "direccion", width: 38 },
+    { header: "Zona", key: "zona", width: 14 },
+    { header: "IP", key: "ip", width: 14 },
+    { header: "IP 2", key: "ip2", width: 14 },
+    { header: "Plan", key: "plan", width: 30 },
+    { header: "Cobrar", key: "cobrar", width: 10 },
+    { header: "Vence", key: "vence", width: 8 },
+    { header: "Detalle", key: "detalle", width: 38 },
+    { header: "Agrupados con", key: "con", width: 60 },
+  ];
+  for (const tecnico of orden) {
+    grupos.get(tecnico).forEach((t, i) => {
+      const fila = hoja.addRow({
+        tecnico,
+        n: i + 1,
+        accion: String(t.accion).toUpperCase(),
+        estado: t.estado,
+        cliente: t.cliente,
+        telefono: t.telefono || "",
+        telefono2: t.telefono2 || "",
+        direccion: t.direccion || "",
+        zona: t.zona || "",
+        ip: t.ip || "",
+        ip2: t.ip2 || "",
+        plan: t.plan || "",
+        cobrar: t.debe || t.valor ? pesos(t.valor) : "",
+        vence: fecha(t.vence),
+        detalle: t.detalle || "",
+        con: (t.grupo || [])
+          .filter((g) => !g.realizado)
+          .map((g) => [g.nombre, g.telefono, g.ip].filter(Boolean).join(" "))
+          .join("; "),
+      });
+      if (t.estado === "Pospuesto") fila.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF2CC" } };
+    });
+  }
+  const encabezado = hoja.getRow(1);
+  encabezado.font = { bold: true, color: { argb: "FFFFFFFF" } };
+  encabezado.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E79" } };
+  hoja.autoFilter = { from: "A1", to: "P1" };
+  await libro.xlsx.writeFile("tareas-pendientes.xlsx");
+
+  console.log("\nGuardado en backend/tareas-pendientes.txt y backend/tareas-pendientes.xlsx");
 };
 
 main()

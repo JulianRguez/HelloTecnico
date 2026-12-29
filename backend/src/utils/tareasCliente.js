@@ -183,22 +183,14 @@ export const tareasAbiertasDe = (clienteId) =>
 
 /*
   Tarea abierta de un servicio (solo puede tener una a la vez).
-  Cuenta también si el servicio está agrupado en la revisión de otro
-  cliente (por su IP). Devuelve { accion, tecnico, agrupadaCon } o null.
+  Devuelve { accion, tecnico } o null.
 */
 export const tareaAbiertaDelServicio = async (clienteId, servicio) => {
   const abiertas = await Tarea.find({ clienteId, estado: { $in: ["Pendiente", "Pospuesto"] } })
     .populate("tecnico", "nombre")
     .lean();
   const propia = abiertas.find((t) => !t.servicioId || String(t.servicioId) === String(servicio._id));
-  if (propia) return { accion: propia.accion, tecnico: propia.tecnico?.nombre || "" };
-
-  if (!servicio.ip) return null;
-  const revisiones = await Tarea.find({ accion: "Revision", estado: { $in: ["Pendiente", "Pospuesto"] } })
-    .populate("tecnico", "nombre")
-    .lean();
-  const grupo = revisiones.find((t) => (t.grupo || []).some((g) => g.ip === servicio.ip && !g.realizado));
-  return grupo ? { accion: "Revision", tecnico: grupo.tecnico?.nombre || "", agrupadaCon: grupo.cliente || "" } : null;
+  return propia ? { accion: propia.accion, tecnico: propia.tecnico?.nombre || "" } : null;
 };
 
 /* Cantidad de tareas abiertas por cliente (para la lista) */

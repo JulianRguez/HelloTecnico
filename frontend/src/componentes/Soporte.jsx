@@ -2,10 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import MenuSoporte from "./MenuSoporte";
 import { Star } from "lucide-react";
-import Grupo from "./Grupo";
 import FechaInstalacionModal from "./FechaInstalacionModal";
-// TEMPORAL (migración por Core): formulario de tareas del Excel. Se quita al pasar el último Core.
-import Formulario from "./Formulario";
 import useAlerta from "../hooks/useAlerta";
 import { agruparPorSector, esRevisionPlataforma, paradasDe, sectorDeIp } from "../utils/sectorRevision";
 import "./Soporte.css";
@@ -33,7 +30,6 @@ const ACCIONES = [
   "Cambio cable",
 ];
 
-const INSTALACIONES = ["Utp", "Fibra óptica", "Radio enlace"];
 
 /* =========================================================
    PALETAS POR ZONA
@@ -182,8 +178,6 @@ function Soporte() {
   const { alerta, confirmar, avisar } = useAlerta();
   // Instalación de un cliente marcada Realizado: se pregunta desde cuándo factura
   const [instalacion, setInstalacion] = useState(null);
-  // TEMPORAL: tarea del Excel abierta en el formulario ("nueva" o la tarea a editar)
-  const [tareaExcel, setTareaExcel] = useState(null);
 
   const [tareas, setTareas] = useState([]);
   const [todasLasTareas, setTodasLasTareas] = useState([]);
@@ -200,8 +194,6 @@ function Soporte() {
     Pospuesto: true,
     Cerrado: false,
   });
-  const [modalGrupo, setModalGrupo] = useState(false);
-  const [tareaGrupo, setTareaGrupo] = useState(null);
   const [clienteTooltip, setClienteTooltip] = useState(null);
   const [valorEditando, setValorEditando] = useState({}); // Valor de tareas de cliente: { [id]: texto }
   const [detalleEditando, setDetalleEditando] = useState({}); // Detalle: { [id]: texto }
@@ -449,33 +441,6 @@ function Soporte() {
     }
   };
 
-  const cambiarInstalacion = async (tarea, nuevaInstalacion) => {
-    try {
-      const respuesta = await fetch(`${API_URL}/api/tareas/${tarea._id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          instalacion: nuevaInstalacion,
-        }),
-      });
-
-      const datos = await respuesta.json();
-
-      if (!respuesta.ok) {
-        throw new Error(datos.mensaje || "No se pudo modificar la instalación");
-      }
-
-      setTareas((actuales) =>
-        actuales.map((item) => (item._id === tarea._id ? datos : item)),
-      );
-    } catch (error) {
-      console.error(error);
-      setMensaje("No se pudo cambiar la instalación");
-    }
-  };
-
   // En un grupo de revisiones del mismo sector, el técnico se asigna a todas
   const cambiarTecnicoGrupo = async (tarea, tecnicoId) => {
     const grupo = gruposSector[tarea._id];
@@ -527,33 +492,6 @@ function Soporte() {
     } catch (error) {
       console.error(error);
       setMensaje("No se pudo cambiar el técnico");
-    }
-  };
-
-  const cambiarDebe = async (tarea, nuevoDebe) => {
-    try {
-      const respuesta = await fetch(`${API_URL}/api/tareas/${tarea._id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          debe: nuevoDebe,
-        }),
-      });
-
-      const datos = await respuesta.json();
-
-      if (!respuesta.ok) {
-        throw new Error(datos.mensaje || "No se pudo modificar debe");
-      }
-
-      setTareas((actuales) =>
-        actuales.map((item) => (item._id === tarea._id ? datos : item)),
-      );
-    } catch (error) {
-      console.error(error);
-      setMensaje("No se pudo cambiar el campo debe");
     }
   };
 
@@ -894,11 +832,6 @@ const alternarMarcado = async (tarea) => {
     setMensaje("No se pudo actualizar el marcado");
   }
 };
-  const abrirGrupo = (tarea) => {
-    setTareaGrupo(tarea);
-    setModalGrupo(true);
-  };
-
   const formatearSoloFecha = (fecha) => {
     if (!fecha) return "";
 
@@ -943,37 +876,6 @@ const alternarMarcado = async (tarea) => {
     return posicion === -1 ? "" : posicion + 1;
   };
 
-  const guardarGrupo = async (nuevoGrupo) => {
-    if (!tareaGrupo) return;
-
-    try {
-      const respuesta = await fetch(`${API_URL}/api/tareas/${tareaGrupo._id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          grupo: nuevoGrupo,
-        }),
-      });
-
-      const datos = await respuesta.json();
-
-      if (!respuesta.ok) {
-        throw new Error(datos.mensaje || "No se pudo actualizar el grupo");
-      }
-
-      setTareas((actuales) =>
-        actuales.map((item) => (item._id === tareaGrupo._id ? datos : item)),
-      );
-
-      setModalGrupo(false);
-      setTareaGrupo(null);
-    } catch (error) {
-      console.error(error);
-      setMensaje("No se pudo actualizar el grupo");
-    }
-  };
   const cambiarOrdenTecnico = async (tareaId, nuevoOrden) => {
     const orden = Number(nuevoOrden);
 
@@ -1146,11 +1048,6 @@ const alternarMarcado = async (tarea) => {
             placeholder="Buscar por nombre del cliente..."
           />
         </div>
-
-        {/* TEMPORAL: clientes que siguen en el Excel */}
-        <button type="button" className="boton-tarea-excel" onClick={() => setTareaExcel("nueva")}>
-          Tarea desde el Excel
-        </button>
       </section>
 
       {mensaje && <div className="soporte-mensaje">{mensaje}</div>}
@@ -1226,42 +1123,14 @@ const alternarMarcado = async (tarea) => {
                       <Star size={16} />
                     </button>
 
-                    {Array.isArray(tarea.grupo) && tarea.grupo.length > 0 ? (
-                      <button
-                        type="button"
-                        className="boton-cliente-grupo cliente-con-tooltip"
-                        onClick={() => abrirGrupo(tarea)}
-                        onMouseEnter={(e) => mostrarTooltipCliente(tarea, e)}
-                        onMouseMove={moverTooltipCliente}
-                        onMouseLeave={ocultarTooltipCliente}
-                        title="Editar otros clientes"
-                      >
-                        {tarea.cliente}
-                      </button>
-                    ) : !tarea.clienteId ? (
-                      // TEMPORAL: tarea del Excel → se edita con el formulario
-                      <button
-                        type="button"
-                        className="boton-cliente-grupo cliente-con-tooltip"
-                        onClick={() => setTareaExcel(tarea)}
-                        onMouseEnter={(e) => mostrarTooltipCliente(tarea, e)}
-                        onMouseMove={moverTooltipCliente}
-                        onMouseLeave={ocultarTooltipCliente}
-                        title="Editar tarea del Excel"
-                      >
-                        {tarea.cliente}
-                      </button>
-                    ) : (
-                      <span
-                        className="cliente-con-tooltip"
-                        onMouseEnter={(e) => mostrarTooltipCliente(tarea, e)}
-                        onMouseMove={moverTooltipCliente}
-                        onMouseLeave={ocultarTooltipCliente}
-                      >
-                        {tarea.cliente}
-                      </span>
-                    )}
-                    {!tarea.clienteId && <span className="etiqueta-excel">Excel</span>}
+                    <span
+                      className="cliente-con-tooltip"
+                      onMouseEnter={(e) => mostrarTooltipCliente(tarea, e)}
+                      onMouseMove={moverTooltipCliente}
+                      onMouseLeave={ocultarTooltipCliente}
+                    >
+                      {tarea.cliente}
+                    </span>
                     {enGrupo?.indice === 0 && (
                       <span className="etiqueta-grupo" title="Revisiones del mismo nodo: una sola parada para el técnico">
                         +{enGrupo.total - 1} en {enGrupo.nombre}
@@ -1299,10 +1168,7 @@ const alternarMarcado = async (tarea) => {
                       }}
                       value={tarea.accion}
                       onChange={(e) => cambiarAccion(tarea, e.target.value)}
-                      disabled={
-                        !estadoAbierto ||
-                        (Array.isArray(tarea.grupo) && tarea.grupo.length > 0)
-                      }
+                      disabled={!estadoAbierto}
                     >
                       {ACCIONES.map((accion) => (
                         <option key={accion} value={accion}>
@@ -1425,34 +1291,20 @@ const alternarMarcado = async (tarea) => {
                   <td>{tarea.plan}</td>
 
                   <td>
-                    {tarea.clienteId ? (
-                      <select
-                        className={`boton-debe ${tarea.debe || valorEditando[tarea._id] !== undefined ? "si" : "no"}`}
-                        value={tarea.debe || valorEditando[tarea._id] !== undefined ? "Si" : "No"}
-                        onChange={(e) => cambiarDebeCliente(tarea, e.target.value === "Si")}
-                        disabled={!estadoAbierto}
-                        title="Lo que se cobra por esta tarea. No = se quita el cobro."
-                      >
-                        <option value="No">No</option>
-                        <option value="Si">Sí</option>
-                      </select>
-                    ) : (
-                      <select
-                        className={`boton-debe ${tarea.debe ? "si" : "no"}`}
-                        value={tarea.debe ? "Si" : "No"}
-                        onChange={(e) =>
-                          cambiarDebe(tarea, e.target.value === "Si")
-                        }
-                        disabled={Array.isArray(tarea.grupo) && tarea.grupo.length > 0}
-                      >
-                        <option value="No">No</option>
-                        <option value="Si">Sí</option>
-                      </select>
-                    )}
+                    <select
+                      className={`boton-debe ${tarea.debe || valorEditando[tarea._id] !== undefined ? "si" : "no"}`}
+                      value={tarea.debe || valorEditando[tarea._id] !== undefined ? "Si" : "No"}
+                      onChange={(e) => cambiarDebeCliente(tarea, e.target.value === "Si")}
+                      disabled={!estadoAbierto}
+                      title="Lo que se cobra por esta tarea. No = se quita el cobro."
+                    >
+                      <option value="No">No</option>
+                      <option value="Si">Sí</option>
+                    </select>
                   </td>
 
                   <td>
-                    {tarea.clienteId && estadoAbierto ? (
+                    {estadoAbierto ? (
                       <input
                         type="number"
                         min="0"
@@ -1476,25 +1328,12 @@ const alternarMarcado = async (tarea) => {
                   <td>{formatearSoloFecha(tarea.solicitud)}</td>
 
                   <td>
-                    <select
-                      className={`boton-instalacion ${
-                        tarea.instalacion === "Fibra óptica"
-                          ? "instalacion-fibra"
-                          : ""
-                      }`}
-                      value={tarea.instalacion}
-                      disabled={!estadoAbierto || Boolean(tarea.clienteId)}
-                      title={tarea.clienteId ? "Se toma del tipo de conexión del cliente" : undefined}
-                      onChange={(e) =>
-                        cambiarInstalacion(tarea, e.target.value)
-                      }
+                    <span
+                      className={`boton-instalacion ${tarea.instalacion === "Fibra óptica" ? "instalacion-fibra" : ""}`}
+                      title="Se toma del tipo de conexión del cliente"
                     >
-                      {INSTALACIONES.map((instalacion) => (
-                        <option key={instalacion} value={instalacion}>
-                          {instalacion}
-                        </option>
-                      ))}
-                    </select>
+                      {tarea.instalacion}
+                    </span>
                   </td>
 
                   <td>
@@ -1556,39 +1395,7 @@ const alternarMarcado = async (tarea) => {
         </table>
       </section>
 
-      {modalGrupo && (
-  <div className="modal">
-    <div className="modal-contenido">
-      <Grupo
-        grupo={tareaGrupo?.grupo ?? []}
-        tareaId={tareaGrupo?._id}
-        onGuardarGrupo={guardarGrupo}
-        onDescartar={() => {
-          setModalGrupo(false);
-          setTareaGrupo(null);
-        }}
-      />
-    </div>
-  </div>
-)}
-
       {alerta}
-      {/* TEMPORAL: formulario de tareas del Excel */}
-      {tareaExcel && (
-        <div className="modal">
-          <div className="modal-contenido">
-            <Formulario
-              tarea={tareaExcel === "nueva" ? null : tareaExcel}
-              tecnicos={tecnicos}
-              onCerrar={() => setTareaExcel(null)}
-              onGuardado={() => {
-                setTareaExcel(null);
-                cargarTareas(true);
-              }}
-            />
-          </div>
-        </div>
-      )}
       {instalacion && (
         <FechaInstalacionModal
           tarea={instalacion}

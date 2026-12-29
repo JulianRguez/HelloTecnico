@@ -67,7 +67,7 @@ function Servicio({
   const abierta = servicio.tareaAbierta;
   const avisoTareaAbierta = abierta
     ? `Ya tiene una tarea pendiente: ${abierta.accion}` +
-      (abierta.agrupadaCon ? ` (agrupada con ${abierta.agrupadaCon})` : abierta.tecnico ? ` (${abierta.tecnico})` : "") +
+      (abierta.tecnico ? ` (${abierta.tecnico})` : "") +
       ". Para crear otra, debe finalizarse o eliminarse"
     : "";
 

@@ -7,8 +7,7 @@
   "scripts": {
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
-    "importar": "node scripts/importarExcel.js",
-    "tareas-pendientes": "node scripts/tareasPendientes.js"
+    "importar": "node scripts/importarExcel.js"
   },
   "keywords": [],
   "author": "",
