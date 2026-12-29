@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { calcularVence } from "../utils/fecha";
 import { api, usuarioActual } from "../utils/clientesApi";
 import { cambioNombrePermitido, MENSAJE_NOMBRE, nombreDe } from "../utils/nombre";
@@ -127,6 +127,67 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
   const verGeneral = modo === "nuevo" || modo === "general";
   const verServicio = modo === "nuevo" || modo === "servicio";
   const verInstalacion = modo === "nuevo" || (modo === "servicio" && !servicio);
+
+  /*
+    "Ya está instalado": al elegir Core y Nodo se sugieren las IP libres de esa
+    interface (la más baja de .3 a .250; con antena, dos). "Otra..." deja escribirla.
+  */
+  const sugerirIp = verInstalacion && instalado && datosServicio.core && datosServicio.nodo_nap;
+  const [libres, setLibres] = useState(null);
+  const [ipManual, setIpManual] = useState({ ip: false, antena_ip: false });
+
+  useEffect(() => {
+    if (!sugerirIp) return setLibres(null);
+    let vigente = true;
+    const q = new URLSearchParams({ core: datosServicio.core, interfaz: datosServicio.nodo_nap });
+    api(`/ips-libres?${q}`, { base: "puente" })
+      .then((r) => {
+        if (!vigente) return;
+        setLibres(r);
+        setIpManual({ ip: false, antena_ip: false });
+        const lista = r.libres || [];
+        setDatosServicio((d) => ({ ...d, ip: lista[0] || "", antena_ip: lista[1] || "" }));
+      })
+      .catch((err) => vigente && setLibres({ error: err.message, libres: [] }));
+    return () => {
+      vigente = false;
+    };
+  }, [sugerirIp, datosServicio.core, datosServicio.nodo_nap]);
+
+  const selectorIp = (nombre, placeholder) => {
+    const otra = nombre === "ip" ? datosServicio.antena_ip : datosServicio.ip;
+    const opciones = (libres?.libres || []).filter((x) => x !== otra || x === datosServicio[nombre]);
+    if (!sugerirIp || !libres || !opciones.length || ipManual[nombre]) {
+      return (
+        <>
+          <input name={nombre} value={datosServicio[nombre]} onChange={cambiarServicio} placeholder={placeholder} />
+          {sugerirIp && opciones.length > 0 && (
+            <button type="button" className="datos-red-link" onClick={() => setIpManual((m) => ({ ...m, [nombre]: false }))}>
+              Volver a la lista
+            </button>
+          )}
+        </>
+      );
+    }
+    return (
+      <select
+        value={datosServicio[nombre]}
+        onChange={(e) => {
+          const manual = e.target.value === OTRO;
+          setIpManual((m) => ({ ...m, [nombre]: manual }));
+          setDatosServicio((d) => ({ ...d, [nombre]: manual ? "" : e.target.value }));
+        }}
+      >
+        {opciones.map((ip, i) => (
+          <option key={ip} value={ip}>
+            {ip}
+            {i === 0 ? " (sugerida)" : ""}
+          </option>
+        ))}
+        <option value={OTRO}>Otra...</option>
+      </select>
+    );
+  };
 
   const cambiarGeneral = (e) => {
     const { name, value } = e.target;
@@ -537,6 +598,17 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
             </div>
           </fieldset>
 
+          {sugerirIp && libres && (
+            <p className={`datos-red-rango${libres.puenteEnLinea ? "" : " sin-puente"}`}>
+              {libres.error
+                ? libres.error
+                : libres.rango
+                  ? `Rango de ${datosServicio.nodo_nap}: ${libres.desde} a ${libres.hasta}. Al guardar, el puente crea el ARP y la cola.`
+                  : `No se conoce el rango de ${datosServicio.nodo_nap}: escriba la IP`}
+              {!libres.puenteEnLinea && " Puente sin conexión: se crearán cuando vuelva."}
+            </p>
+          )}
+
           <fieldset>
             <legend>Router</legend>
             <div className="cf-grilla">
@@ -549,7 +621,7 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
                 </select>
               </Campo>
               <Campo etiqueta="IP">
-                <input name="ip" value={datosServicio.ip} onChange={cambiarServicio} placeholder="172.22.14.4" />
+                {selectorIp("ip", "172.22.14.4")}
               </Campo>
               <Campo etiqueta="MAC">
                 <input name="mac" value={datosServicio.mac} onChange={cambiarServicio} placeholder="00:00:00:00:00:00" />
@@ -581,7 +653,7 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
                   </select>
                 </Campo>
                 <Campo etiqueta="IP">
-                  <input name="antena_ip" value={datosServicio.antena_ip} onChange={cambiarServicio} />
+                  {selectorIp("antena_ip", "")}
                 </Campo>
                 <Campo etiqueta="MAC">
                   <input name="antena_mac" value={datosServicio.antena_mac} onChange={cambiarServicio} placeholder="00:00:00:00:00:00" />

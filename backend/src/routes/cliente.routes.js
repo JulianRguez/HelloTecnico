@@ -191,6 +191,56 @@ const CAMPOS_GENERALES = [
 ];
 
 /*
+  IP de red de un servicio (router y antena). Devuelve el mensaje de error o "".
+  - No pueden estar en otro servicio no retirado (como router ni como antena).
+  - La de la antena no puede ser la del router.
+  - Cada IP nueva: de .3 a .250, no marcada como del sistema, del rango de
+    la interface (nodo) y no en el ARP con otra MAC.
+  antes: lo que el servicio tenía ({} si es nuevo).
+*/
+const revisarIpsDeRed = async (datos, antes = {}, servicioId = null) => {
+  const ipsNuevas = [datos.ip, datos.antena_ip].filter(Boolean);
+  if (!ipsNuevas.length) return "";
+  if (datos.antena_ip && datos.antena_ip === datos.ip) return "La IP de la antena no puede ser la misma del router";
+
+  const posibles = await Cliente.find({
+    $or: [{ "services.ip": { $in: ipsNuevas } }, { "services.antena_ip": { $in: ipsNuevas } }],
+  });
+  for (const otro of posibles) {
+    for (const s of otro.services) {
+      if (s.retirado || (servicioId && String(s._id) === String(servicioId))) continue;
+      const ipUsada = ipsNuevas.find((ip) => ip === s.ip || ip === s.antena_ip);
+      if (ipUsada) {
+        const como = ipUsada === s.ip ? "IP del router" : "IP de la antena";
+        return `La IP ${ipUsada} ya la tiene ${otro.name} (${s.service}, ${como})`;
+      }
+    }
+  }
+
+  const rango = await rangoDe(datos.core, datos.nodo_nap);
+  for (const [ip, mac, cual] of [
+    [datos.ip, datos.mac, "del router"],
+    [datos.antena_ip, datos.antena_mac, "de la antena"],
+  ]) {
+    if (!ip) continue;
+    const nueva = antes.core !== datos.core || (ip !== antes.ip && ip !== antes.antena_ip);
+    if (!nueva) continue;
+    if (!ipDeCliente(ip)) return `La IP ${cual} ${ip} no es válida para un cliente: debe terminar entre .3 y .250`;
+    if (await esIpDelSistema(datos.core, ip)) {
+      return `La IP ${ip} está marcada como del sistema (equipo de la red) en ${datos.core}. Elija otra`;
+    }
+    if (rango && !ip.startsWith(`${rango}.`)) {
+      return `La IP ${cual} ${ip} no es del rango de ${datos.nodo_nap} (${rango}.3 a ${rango}.250)`;
+    }
+    const enArp = await entradaArp(datos.core, ip);
+    if (enArp && String(enArp.mac).toUpperCase() !== String(mac || "").toUpperCase()) {
+      return `La IP ${ip} ya está en el ARP de ${datos.core} ("${enArp.comentario || "sin comentario"}"). Elija otra`;
+    }
+  }
+  return "";
+};
+
+/*
   NUIP / NIT: deja solo dígitos en datos.documento, lo valida y revisa
   que no lo tenga otro cliente. Devuelve el mensaje de error o "".
 */
@@ -807,6 +857,12 @@ router.post("/", async (req, res) => {
     const errorUbicacion = aplicarUbicacion(datosServicio);
     if (errorUbicacion) return error(res, 400, errorUbicacion);
 
+    // Ya instalado con IP: se valida igual que al asignarla por Pedir IP
+    if (instaladoDesde) {
+      const errorIps = await revisarIpsDeRed(datosServicio);
+      if (errorIps) return error(res, 400, errorIps);
+    }
+
     const cliente = new Cliente(datos);
 
     cliente.services.push({
@@ -842,6 +898,9 @@ router.post("/", async (req, res) => {
 
     // Nace con su tarea de Instalación, lista para asignar en Tareas
     if (tareaInstalacion) await crearTareaCliente(cliente, nuevoServicio, tareaInstalacion);
+
+    // Ya instalado con IP y MAC: el puente crea el ARP y la cola
+    if (instaladoDesde) await ordenarCambiosDeRed(cliente, nuevoServicio, {}, autor);
 
     res.status(201).json(await respuestaCliente(cliente));
   } catch (e) {
@@ -923,6 +982,11 @@ router.post("/:id/servicios", async (req, res) => {
     const errorUbicacion = aplicarUbicacion(datosServicio);
     if (errorUbicacion) return error(res, 400, errorUbicacion);
 
+    if (instaladoDesde) {
+      const errorIps = await revisarIpsDeRed(datosServicio);
+      if (errorIps) return error(res, 400, errorIps);
+    }
+
     cliente.services.push({
       ...datosServicio,
       service_individual_price: Number(servicio.service_individual_price) || 0,
@@ -955,6 +1019,8 @@ router.post("/:id/servicios", async (req, res) => {
     ]);
 
     if (tareaInstalacion) await crearTareaCliente(cliente, nuevo, tareaInstalacion);
+
+    if (instaladoDesde) await ordenarCambiosDeRed(cliente, nuevo, {}, autor);
 
     res.status(201).json(await respuestaCliente(cliente));
   } catch (e) {
@@ -1109,26 +1175,6 @@ router.put("/:id/servicios/:servicioId/datos-red", async (req, res) => {
       }
     }
 
-    // Ninguna IP (router o antena) puede estar en otro servicio no retirado,
-    // ni como IP de router ni como IP de antena
-    const ipsNuevas = [datos.ip, datos.antena_ip].filter(Boolean);
-    if (datos.antena_ip && datos.antena_ip === datos.ip) {
-      return error(res, 400, "La IP de la antena no puede ser la misma del router");
-    }
-    const posibles = await Cliente.find({
-      $or: [{ "services.ip": { $in: ipsNuevas } }, { "services.antena_ip": { $in: ipsNuevas } }],
-    });
-    for (const otro of posibles) {
-      for (const s of otro.services) {
-        if (s.retirado || String(s._id) === String(servicio._id)) continue;
-        const ipUsada = ipsNuevas.find((ip) => ip === s.ip || ip === s.antena_ip);
-        if (ipUsada) {
-          const como = ipUsada === s.ip ? "IP del router" : "IP de la antena";
-          return error(res, 400, `La IP ${ipUsada} ya la tiene ${otro.name} (${s.service}, ${como})`);
-        }
-      }
-    }
-
     // Antes de cambiar: lo que hoy tiene en el MikroTik
     const antes = {
       core: servicio.core,
@@ -1139,30 +1185,8 @@ router.put("/:id/servicios/:servicioId/datos-red", async (req, res) => {
       antena_mac: servicio.antena_mac || null,
     };
 
-    // Cada IP nueva debe ser del rango de la interface y no estar en el ARP
-    // (si ya estaba en el ARP con la misma MAC, es el mismo cliente)
-    const rango = await rangoDe(datos.core, datos.nodo_nap);
-    for (const [ip, mac, cual] of [
-      [datos.ip, datos.mac, "del router"],
-      [datos.antena_ip, datos.antena_mac, "de la antena"],
-    ]) {
-      if (!ip) continue;
-      const nueva = antes.core !== datos.core || (ip !== antes.ip && ip !== antes.antena_ip);
-      if (!nueva) continue;
-      if (!ipDeCliente(ip)) {
-        return error(res, 400, `La IP ${cual} ${ip} no es válida para un cliente: debe terminar entre .3 y .250`);
-      }
-      if (await esIpDelSistema(datos.core, ip)) {
-        return error(res, 400, `La IP ${ip} está marcada como del sistema (equipo de la red) en ${datos.core}. Elija otra`);
-      }
-      if (rango && !ip.startsWith(`${rango}.`)) {
-        return error(res, 400, `La IP ${cual} ${ip} no es del rango de ${datos.nodo_nap} (${rango}.3 a ${rango}.250)`);
-      }
-      const enArp = await entradaArp(datos.core, ip);
-      if (enArp && String(enArp.mac).toUpperCase() !== String(mac).toUpperCase()) {
-        return error(res, 400, `La IP ${ip} ya está en el ARP de ${datos.core} ("${enArp.comentario || "sin comentario"}"). Elija otra`);
-      }
-    }
+    const errorIps = await revisarIpsDeRed(datos, antes, servicio._id);
+    if (errorIps) return error(res, 400, errorIps);
 
     servicio.set(datos);
 
