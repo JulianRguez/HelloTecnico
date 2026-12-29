@@ -47,7 +47,14 @@ import {
   valorFraccion,
 } from "../utils/facturacion.js";
 import { errorDocumento, limpiarDocumento } from "../utils/documento.js";
-import { entradaArp, ordenarCambiosDeRed, rangoDe } from "../utils/redMikrotik.js";
+import {
+  entradaArp,
+  megasDePlan,
+  ordenarCambioDeCola,
+  ordenarCambiosDeRed,
+  ordenarRetiroDeRed,
+  rangoDe,
+} from "../utils/redMikrotik.js";
 
 const router = Router();
 
@@ -1032,6 +1039,7 @@ router.put("/:id/servicios/:servicioId", async (req, res) => {
       }
     }
 
+    const megasAntes = megasDePlan(servicio.service);
     servicio.set(datos);
 
     if ("service_individual_price" in req.body) {
@@ -1058,6 +1066,15 @@ router.put("/:id/servicios/:servicioId", async (req, res) => {
 
     await cliente.save();
     await guardarMovimientos(movimientos);
+
+    // Cambio de megas: el puente actualiza la velocidad de la cola
+    if (!servicio.retirado && megasDePlan(servicio.service) !== megasAntes) {
+      const textoMikrotik = await ordenarCambioDeCola(cliente, servicio, autor);
+      if (textoMikrotik) {
+        registrarProceso(cliente, autor, `${servicio.service}: ${textoMikrotik}`);
+        await cliente.save();
+      }
+    }
 
     res.json(await respuestaCliente(cliente));
   } catch (e) {
@@ -1500,6 +1517,7 @@ router.post("/:id/servicios/:servicioId/operacion", async (req, res) => {
     }
 
     // 4. Activar
+    const estabaRetirado = Boolean(servicio.retirado);
     if (activar) {
       if (!servicio.billing_suspended) {
         return error(res, 400, "El servicio no está suspendido");
@@ -1525,6 +1543,16 @@ router.post("/:id/servicios/:servicioId/operacion", async (req, res) => {
 
     // Instalado a mano: su tarea de Instalación ya no hace falta
     if (instalarHoy) await eliminarInstalacionesDe(cliente._id, servicio._id);
+
+    // MikroTik: al retirar se borran el ARP y la cola; si se activa un
+    // servicio retirado, se vuelven a crear
+    let textoMikrotik = "";
+    if (retirarHoy) textoMikrotik = await ordenarRetiroDeRed(cliente, servicio, autor);
+    else if (activar && estabaRetirado) textoMikrotik = await ordenarCambiosDeRed(cliente, servicio, {}, autor);
+    if (textoMikrotik) {
+      registrarProceso(cliente, autor, `${servicio.service}: ${textoMikrotik}`);
+      await cliente.save();
+    }
 
     res.json({
       ...(await respuestaCliente(cliente)),

@@ -9,9 +9,10 @@
     ningún servicio no retirado y no tiene una orden pendiente.
   - Al guardar los datos de red se le pide al puente:
       quitar_cliente: borra el ARP y la cola anteriores (cambio de IP,
-                      de interface, de Core o traslado).
+                      de interface, de Core o traslado) y al retirar.
       poner_cliente:  crea o actualiza el ARP del router (y de la antena)
-                      y la cola con la velocidad del plan.
+                      y la cola con la velocidad del plan. En un cambio de
+                      plan solo se actualiza la cola.
   ============================================================
 */
 import Cliente from "../models/cliente.model.js";
@@ -157,4 +158,37 @@ export const ordenarCambiosDeRed = async (cliente, servicio, antes, autor) => {
   textos.push(`ARP ${arp.map((a) => a.ip).join(", ")}${cola ? ` y cola ${cola.megas}M` : ""} en ${ahora.core}`);
 
   return `MikroTik (pendiente en el puente): ${textos.join("; ")}`;
+};
+
+/* Cambio de plan: solo se actualiza la velocidad de la cola */
+export const ordenarCambioDeCola = async (cliente, servicio, autor) => {
+  const megas = megasDePlan(servicio.service);
+  if (!servicio.ip || !servicio.core || !megas) return "";
+
+  const cola = { nombre: nombreCola(cliente, servicio), ip: servicio.ip, megas };
+  await OrdenPuente.create({
+    tipo: "poner_cliente",
+    core: servicio.core,
+    ip: servicio.ip,
+    autor,
+    clienteId: cliente._id,
+    datos: { arp: [], cola },
+  });
+  return `MikroTik (pendiente en el puente): cola de ${servicio.ip} a ${megas}M en ${servicio.core}`;
+};
+
+/* Retiro: se borran el ARP (router y antena) y la cola */
+export const ordenarRetiroDeRed = async (cliente, servicio, autor) => {
+  const ips = [servicio.ip, servicio.antena_ip].filter(Boolean);
+  if (!ips.length || !servicio.core) return "";
+
+  await OrdenPuente.create({
+    tipo: "quitar_cliente",
+    core: servicio.core,
+    ip: ips[0],
+    autor,
+    clienteId: cliente._id,
+    datos: { ips, colaIp: servicio.ip || null },
+  });
+  return `MikroTik (pendiente en el puente): borrar ARP ${ips.join(", ")}${servicio.ip ? " y su cola" : ""} en ${servicio.core}`;
 };
