@@ -232,9 +232,13 @@ function Tecnico() {
   const [notaIp, setNotaIp] = useState("");
   const [macIp, setMacIp] = useState({ mac: "", antena_mac: "" });
 
-  // Si ya pidió IP en esta tarea, las MAC vienen escritas con las últimas que envió
+  // Las MAC vienen escritas: las últimas que envió en esta tarea o, si no
+  // ha pedido IP, las que el servicio ya tiene en la base (ej. traslado con
+  // el mismo equipo). Se pueden corregir si cambió el equipo.
   const idTareaIp = tareaSiguiente?._id;
-  const macsEnviadas = `${tareaSiguiente?.solicitudIp?.mac || ""}|${tareaSiguiente?.solicitudIp?.antena_mac || ""}`;
+  const macsEnviadas = `${tareaSiguiente?.solicitudIp?.mac || tareaSiguiente?.red?.mac || ""}|${
+    tareaSiguiente?.solicitudIp?.antena_mac || tareaSiguiente?.red?.antena_mac || ""
+  }`;
   useEffect(() => {
     const [mac, antena_mac] = macsEnviadas.split("|");
     setMacIp({ mac, antena_mac });

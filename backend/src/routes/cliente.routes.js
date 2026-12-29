@@ -49,6 +49,8 @@ import {
 import { errorDocumento, limpiarDocumento } from "../utils/documento.js";
 import {
   entradaArp,
+  esIpDelSistema,
+  ipDeCliente,
   megasDePlan,
   ordenarCambioDeCola,
   ordenarCambiosDeRed,
@@ -759,7 +761,6 @@ router.post("/:id/factura-enviada", async (req, res) => {
     if (!cliente) return;
     const mensaje = mensajeFactura(cliente, hoyColombia());
     cliente.envio_factura = new Date();
-    registrarProceso(cliente, req.body?.autor, `Factura enviada por WhatsApp${mensaje ? ` (${pesos(mensaje.total)})` : ""}`);
     await cliente.save();
     res.json({ ok: true });
   } catch (e) {
@@ -827,7 +828,7 @@ router.post("/", async (req, res) => {
       tareaInstalacion = resultado.tarea;
     }
 
-    registrarProceso(cliente, autor, `Cliente creado (${nuevoServicio.service})`);
+    registrarProceso(cliente, autor, `Cliente registrado (${nuevoServicio.service})`);
 
     await cliente.save();
     await guardarMovimientos([
@@ -994,11 +995,6 @@ router.put("/:id/servicios/:servicioId", async (req, res) => {
           motivo: datos.always_active ? "Activado" : "Desactivado",
         })
       );
-      registrarProceso(
-        cliente,
-        autor,
-        `${servicio.service}: No suspender ${datos.always_active ? "activado" : "desactivado"}`
-      );
     }
 
     // Cambio de plan: uno por ciclo, con aviso de la factura que se genera
@@ -1069,11 +1065,7 @@ router.put("/:id/servicios/:servicioId", async (req, res) => {
 
     // Cambio de megas: el puente actualiza la velocidad de la cola
     if (!servicio.retirado && megasDePlan(servicio.service) !== megasAntes) {
-      const textoMikrotik = await ordenarCambioDeCola(cliente, servicio, autor);
-      if (textoMikrotik) {
-        registrarProceso(cliente, autor, `${servicio.service}: ${textoMikrotik}`);
-        await cliente.save();
-      }
+      await ordenarCambioDeCola(cliente, servicio, autor);
     }
 
     res.json(await respuestaCliente(cliente));
@@ -1157,6 +1149,12 @@ router.put("/:id/servicios/:servicioId/datos-red", async (req, res) => {
       if (!ip) continue;
       const nueva = antes.core !== datos.core || (ip !== antes.ip && ip !== antes.antena_ip);
       if (!nueva) continue;
+      if (!ipDeCliente(ip)) {
+        return error(res, 400, `La IP ${cual} ${ip} no es válida para un cliente: debe terminar entre .3 y .250`);
+      }
+      if (await esIpDelSistema(datos.core, ip)) {
+        return error(res, 400, `La IP ${ip} está marcada como del sistema (equipo de la red) en ${datos.core}. Elija otra`);
+      }
       if (rango && !ip.startsWith(`${rango}.`)) {
         return error(res, 400, `La IP ${cual} ${ip} no es del rango de ${datos.nodo_nap} (${rango}.3 a ${rango}.250)`);
       }
@@ -1166,27 +1164,16 @@ router.put("/:id/servicios/:servicioId/datos-red", async (req, res) => {
       }
     }
 
-    const ipAntes = servicio.ip || "sin IP";
     servicio.set(datos);
 
     const respuesta = String(req.body.respuesta || "").trim();
     if (respuesta.length > 100) return error(res, 400, "La nota para el técnico puede tener máximo 100 caracteres");
 
-    registrarProceso(
-      cliente,
-      autor,
-      `${servicio.service}: datos de red${tarea ? ` (Pedir IP de ${tarea.solicitudIp?.tecnico || "técnico"}, ${tarea.accion})` : ""}. ` +
-        `IP ${ipAntes} → ${datos.ip}, ${datos.tipo_de_conexion}, ${datos.core} / ${datos.nodo_nap}`
-    );
 
     await cliente.save();
 
     // Órdenes para el puente: borrar lo anterior y crear ARP + cola
-    const textoMikrotik = await ordenarCambiosDeRed(cliente, servicio, antes, autor);
-    if (textoMikrotik) {
-      registrarProceso(cliente, autor, `${servicio.service}: ${textoMikrotik}`);
-      await cliente.save();
-    }
+    await ordenarCambiosDeRed(cliente, servicio, antes, autor);
 
     if (tarea) {
       tarea.solicitudIp = {
@@ -1546,13 +1533,8 @@ router.post("/:id/servicios/:servicioId/operacion", async (req, res) => {
 
     // MikroTik: al retirar se borran el ARP y la cola; si se activa un
     // servicio retirado, se vuelven a crear
-    let textoMikrotik = "";
-    if (retirarHoy) textoMikrotik = await ordenarRetiroDeRed(cliente, servicio, autor);
-    else if (activar && estabaRetirado) textoMikrotik = await ordenarCambiosDeRed(cliente, servicio, {}, autor);
-    if (textoMikrotik) {
-      registrarProceso(cliente, autor, `${servicio.service}: ${textoMikrotik}`);
-      await cliente.save();
-    }
+    if (retirarHoy) await ordenarRetiroDeRed(cliente, servicio, autor);
+    else if (activar && estabaRetirado) await ordenarCambiosDeRed(cliente, servicio, {}, autor);
 
     res.json({
       ...(await respuestaCliente(cliente)),
@@ -1812,10 +1794,7 @@ router.post("/:id/pendientes", async (req, res) => {
       return error(res, 400, "El servicio no tiene dirección: escríbala (12 a 32 caracteres)");
     }
 
-    if (pideDireccion) {
-      registrarProceso(cliente, autor, `${servicio.service}: dirección registrada "${direccionServicio}"`);
-      servicio.note = direccionServicio;
-    }
+    if (pideDireccion) servicio.note = direccionServicio;
 
     // Cobro de la tarea (se agrega al cliente; la tarea queda ligada a él)
     const agregarCobro = () => {
@@ -1879,11 +1858,6 @@ router.delete("/:id/pendientes/:tareaId", async (req, res) => {
     // La tarea no se hizo: su cobro (si no tiene pagos) también se quita
     const cobroQuitado = quitarCobroDeTarea(cliente, tarea);
 
-    registrarProceso(
-      cliente,
-      req.query.autor,
-      `Eliminó la tarea ${tarea.accion}${cobroQuitado ? ` y su cobro de ${pesos(cobroQuitado.valor)}` : ""}`
-    );
     await cliente.save();
 
     if (cobroQuitado) {

@@ -545,6 +545,14 @@ if (
         mensaje: "tarea no existe"
       });
     }
+    // Lo que reporta el técnico también queda en Procesos del cliente
+    if (tarea.clienteId) {
+      await Cliente.updateOne(
+        { _id: tarea.clienteId },
+        { $push: { processes: notaProceso(tecnico.trim(), `${tarea.accion}: ${historial.trim()}`, "Técnico") } }
+      );
+    }
+
     notificarCambio("historial", id);
     res.json(tarea);
   } catch (error) {
@@ -625,7 +633,6 @@ router.patch("/:id/cobro", async (req, res) => {
     const resultado = cambiarCobroTarea(cliente, tarea, valor, autor);
 
     if (resultado.texto) {
-      cliente.processes.push(notaProceso(autor, resultado.texto));
       await cliente.save();
       await tarea.save();
 
@@ -673,15 +680,13 @@ router.delete("/:id", async (req, res) => {
       });
     }
 
-    // Si es de un cliente: su cobro (si no tiene pagos) se quita y queda la nota en Procesos
+    // Si es de un cliente: su cobro (si no tiene pagos) se quita
     if (tarea.clienteId) {
       const cliente = await Cliente.findById(tarea.clienteId);
 
       if (cliente) {
         const cobroQuitado = quitarCobroDeTarea(cliente, tarea);
-        const valorTexto = cobroQuitado ? ` y su cobro de $${cobroQuitado.valor.toLocaleString("es-CO")}` : "";
 
-        cliente.processes.push(notaProceso(req.query.autor, `Tarea ${tarea.accion}${valorTexto} eliminada desde Soporte`));
         await cliente.save();
 
         if (cobroQuitado) {

@@ -663,7 +663,7 @@ function ClienteDetalle({ datos, onActualizar, onAbrirCliente, abrirFormulario, 
             {cliente.documento ? (
               <span className="detalle-documento">NUIP/NIT {formatoDocumento(cliente.documento)}</span>
             ) : (
-              <span className="detalle-documento falta">Sin NUIP/NIT</span>
+              <span className="detalle-documento falta">Sin Documento</span>
             )}
             {cliente.phones.length > 0 && (
               <span><Phone size={14} /> {cliente.phones.join(" · ")}</span>

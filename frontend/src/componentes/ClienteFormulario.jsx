@@ -64,12 +64,21 @@ const hoyTexto = () => {
   return ahora.toISOString().slice(0, 10);
 };
 
-const deServidor = (servicio) => {
+// Puerto aún no definido (servicio nuevo, todavía no se sabe qué equipo se instala)
+const PUERTO_SIN_DEFINIR = "__sin_definir";
+
+/*
+  sinEquipo: servicio nuevo. Marca, puerto y contraseñas del router y de la
+  antena empiezan vacíos ("Sin definir"); solo son obligatorios si se marca
+  "Ya está instalado".
+*/
+const deServidor = (servicio, sinEquipo = false) => {
   const resultado = { ...SERVICIO_VACIO };
   for (const campo of Object.keys(SERVICIO_VACIO)) {
     const valor = servicio?.[campo];
     resultado[campo] = valor === null || valor === undefined ? SERVICIO_VACIO[campo] : valor;
   }
+  if (sinEquipo) return resultado;
 
   // Equipos: listas con la primera opción por defecto; sin puerto = "Sin Puerto"
   resultado.router = oPrimero(resultado.router, routersDe(resultado.tipo_de_conexion));
@@ -105,7 +114,8 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
     phones: (cliente?.phones || []).join(", "),
   }));
 
-  const [datosServicio, setDatosServicio] = useState(() => deServidor(servicio));
+  const sinEquipo = modo === "nuevo" || (modo === "servicio" && !servicio);
+  const [datosServicio, setDatosServicio] = useState(() => deServidor(servicio, sinEquipo));
   const [instalado, setInstalado] = useState(false);
   const [instaladoDesde, setInstaladoDesde] = useState(hoyTexto());
   const [costoInstalacion, setCostoInstalacion] = useState("");
@@ -155,20 +165,28 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
       }
 
       // UTP / ANTENA usan la lista de routers UTP; FIBRA la suya
-      if (name === "tipo_de_conexion" && !routersDe(value).includes(nuevo.router)) {
-        nuevo.router = routersDe(value)[0];
+      if (name === "tipo_de_conexion" && nuevo.router && !routersDe(value).includes(nuevo.router)) {
+        nuevo.router = sinEquipo ? "" : routersDe(value)[0];
       }
 
       return nuevo;
     });
   };
 
-  // Puerto del router: "Sin Puerto" (vacío) o 2451
+  // Puerto del router: "Sin definir" (nuevo), "Sin Puerto" (vacío) o 2451
   const cambiarPuerto = (e) => {
     const { value } = e.target;
+    if (value === PUERTO_SIN_DEFINIR) {
+      return setDatosServicio((actual) => ({ ...actual, puerto: "", sin_puerto: false }));
+    }
     setDatosServicio((actual) => ({ ...actual, puerto: value, sin_puerto: value === "" }));
   };
-  const valorPuerto = datosServicio.sin_puerto || datosServicio.puerto === "" ? "" : String(datosServicio.puerto);
+  const valorPuerto =
+    sinEquipo && !datosServicio.sin_puerto && datosServicio.puerto === ""
+      ? PUERTO_SIN_DEFINIR
+      : datosServicio.sin_puerto || datosServicio.puerto === ""
+        ? ""
+        : String(datosServicio.puerto);
 
   // Contraseña: lista + "Otro" (vacía el campo y deja escribir)
   const elegirClave = (nombre) => (e) => {
@@ -182,6 +200,7 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
     <>
       <Campo etiqueta="Contraseña">
         <select value={claveOtra[nombre] ? OTRO : datosServicio[nombre]} onChange={elegirClave(nombre)}>
+          {sinEquipo && <option value="">Sin definir</option>}
           {conGuardado(opciones, claveOtra[nombre] ? "" : datosServicio[nombre]).map((o) => (
             <option key={o} value={o}>{o}</option>
           ))}
@@ -230,6 +249,21 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
       // Editar Datos: el nombre cambia de a una palabra por vez
       if (modo === "general" && !cambioNombrePermitido(cliente?.name || nombreDe(cliente), nombreDe(cuerpoGeneral()))) {
         return setError(MENSAJE_NOMBRE);
+      }
+    }
+
+    // Ya instalado: el equipo debe estar definido (marca, puerto y contraseña)
+    if (verInstalacion && instalado) {
+      const esAntena = datosServicio.tipo_de_conexion === "ANTENA";
+      const faltaRouter =
+        !datosServicio.router ||
+        !datosServicio.contrasena ||
+        (!datosServicio.sin_puerto && datosServicio.puerto === "");
+      const faltaAntena = esAntena && (!datosServicio.antena_ref || !datosServicio.antena_contrasena);
+      if (faltaRouter || faltaAntena) {
+        return setError(
+          `Si ya está instalado, elija marca, puerto y contraseña del router${esAntena ? ", y marca y contraseña de la antena" : ""}`
+        );
       }
     }
 
@@ -508,6 +542,7 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
             <div className="cf-grilla">
               <Campo etiqueta="Marca">
                 <select name="router" value={datosServicio.router} onChange={cambiarServicio}>
+                  {sinEquipo && <option value="">Sin definir</option>}
                   {conGuardado(routersDe(datosServicio.tipo_de_conexion), datosServicio.router).map((m) => (
                     <option key={m} value={m}>{m}</option>
                   ))}
@@ -521,6 +556,7 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
               </Campo>
               <Campo etiqueta="Puerto">
                 <select value={valorPuerto} onChange={cambiarPuerto}>
+                  {sinEquipo && <option value={PUERTO_SIN_DEFINIR}>Sin definir</option>}
                   <option value="">Sin Puerto</option>
                   {conGuardado([PUERTO_ROUTER], valorPuerto).map((p) => (
                     <option key={p} value={p}>{p}</option>
@@ -538,6 +574,7 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
               <div className="cf-grilla">
                 <Campo etiqueta="Marca">
                   <select name="antena_ref" value={datosServicio.antena_ref} onChange={cambiarServicio}>
+                    {sinEquipo && <option value="">Sin definir</option>}
                     {conGuardado(ANTENAS, datosServicio.antena_ref).map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}

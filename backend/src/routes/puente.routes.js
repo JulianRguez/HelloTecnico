@@ -123,26 +123,6 @@ router.post("/ordenes/:id", soloPuente, async (req, res) => {
       );
     }
 
-    // Poner / quitar cliente: el resultado queda en el historial del cliente
-    if (["poner_cliente", "quitar_cliente"].includes(orden.tipo) && orden.clienteId) {
-      const cliente = await Cliente.findById(orden.clienteId);
-      if (cliente) {
-        const que = orden.tipo === "poner_cliente" ? "crear ARP y cola" : "borrar ARP y cola anteriores";
-        const fecha = new Date().toLocaleString("es-CO", {
-          timeZone: "America/Bogota",
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        });
-        cliente.processes.push(
-          `${fecha} - Soporte: Puente - MikroTik ${orden.core}: ${ok ? "OK" : "ERROR"} al ${que}. ${orden.mensaje}`.slice(0, 400)
-        );
-        await cliente.save();
-      }
-    }
 
     res.json({ ok: true });
   } catch (e) {

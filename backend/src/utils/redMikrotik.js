@@ -16,13 +16,28 @@
   ============================================================
 */
 import Cliente from "../models/cliente.model.js";
-import { ArpCore, OrdenPuente } from "../models/puente.model.js";
+import { ArpCore, IpSistema, OrdenPuente } from "../models/puente.model.js";
 
 export const PRIMERA_IP = 3;
 export const ULTIMA_IP = 250;
 
 const prefijo = (ip) => String(ip || "").split(".").slice(0, 3).join(".");
 const ultimo = (ip) => Number(String(ip || "").split(".")[3]);
+
+/* IP de cliente: solo de la .3 a la .250 (la .1 es del Core y la .2 del equipo del nodo) */
+export const ipDeCliente = (ip) => {
+  const n = ultimo(ip);
+  return Number.isInteger(n) && n >= PRIMERA_IP && n <= ULTIMA_IP;
+};
+
+/* ¿Esa IP está marcada como del sistema (equipo de la red) en ese Core? */
+export const esIpDelSistema = async (core, ip) => Boolean(ip && (await IpSistema.exists({ core, ip })));
+
+/*
+  Una cola solo se pone a la IP del router de un cliente: nunca a la .1, la .2,
+  fuera de .3 a .250, ni a una IP del sistema.
+*/
+const colaPermitida = async (core, ip) => ipDeCliente(ip) && !(await esIpDelSistema(core, ip));
 
 /* Rango (3 primeros números) de la interface: IP → Addresses o, si no, la .2 del ARP */
 export const rangoDeInterfaz = (lectura, interfaz) => {
@@ -54,6 +69,9 @@ const ipsOcupadas = async (core, lectura, servicioId) => {
       if (s.antena_ip) usadas.add(s.antena_ip);
     }
   }
+
+  const sistema = await IpSistema.find({ core }, { ip: 1 }).lean();
+  for (const s of sistema) usadas.add(s.ip);
 
   const pendientes = await OrdenPuente.find({ core, tipo: "poner_cliente", estado: "Pendiente" }).lean();
   for (const o of pendientes) for (const a of o.datos?.arp || []) usadas.add(a.ip);
@@ -125,7 +143,7 @@ export const ordenarCambiosDeRed = async (cliente, servicio, antes, autor) => {
       ip: ipsViejas[0],
       autor,
       clienteId: cliente._id,
-      datos: { ips: ipsViejas, colaIp: ipsViejas.includes(antes.ip) ? antes.ip : null },
+      datos: { ips: ipsViejas, colaIp: ipsViejas.includes(antes.ip) ? antes.ip : null, colaNombre: cliente.name },
     });
     textos.push(`borrar ARP ${ipsViejas.join(", ")}${antes.ip ? " y su cola" : ""} en ${antes.core}`);
   }
@@ -145,7 +163,10 @@ export const ordenarCambiosDeRed = async (cliente, servicio, antes, autor) => {
     });
   }
   const megas = megasDePlan(servicio.service);
-  const cola = megas ? { nombre: nombreCola(cliente, servicio), ip: ahora.ip, megas } : null;
+  const cola =
+    megas && (await colaPermitida(ahora.core, ahora.ip))
+      ? { nombre: nombreCola(cliente, servicio), ip: ahora.ip, megas, mac: ahora.mac, cliente: cliente.name }
+      : null;
 
   await OrdenPuente.create({
     tipo: "poner_cliente",
@@ -164,8 +185,9 @@ export const ordenarCambiosDeRed = async (cliente, servicio, antes, autor) => {
 export const ordenarCambioDeCola = async (cliente, servicio, autor) => {
   const megas = megasDePlan(servicio.service);
   if (!servicio.ip || !servicio.core || !megas) return "";
+  if (!(await colaPermitida(servicio.core, servicio.ip))) return "";
 
-  const cola = { nombre: nombreCola(cliente, servicio), ip: servicio.ip, megas };
+  const cola = { nombre: nombreCola(cliente, servicio), ip: servicio.ip, megas, mac: servicio.mac || null, cliente: cliente.name };
   await OrdenPuente.create({
     tipo: "poner_cliente",
     core: servicio.core,
@@ -188,7 +210,7 @@ export const ordenarRetiroDeRed = async (cliente, servicio, autor) => {
     ip: ips[0],
     autor,
     clienteId: cliente._id,
-    datos: { ips, colaIp: servicio.ip || null },
+    datos: { ips, colaIp: servicio.ip || null, colaNombre: cliente.name },
   });
   return `MikroTik (pendiente en el puente): borrar ARP ${ips.join(", ")}${servicio.ip ? " y su cola" : ""} en ${servicio.core}`;
 };
