@@ -291,6 +291,33 @@ const CAMPOS_SERVICIO = [
   "actual" = valores que ya tenía el servicio (al editar).
   Devuelve el mensaje de error o null.
 */
+/*
+  Servicio pendiente de instalación: solo se sabe la dirección y el municipio.
+  Core, nodo, zona y los datos del router/antena los define Soporte cuando
+  el técnico pide la IP. Se dejan vacíos.
+*/
+const EQUIPO_VACIO = {
+  router: "",
+  ip: null,
+  mac: null,
+  puerto: null,
+  sin_puerto: false,
+  contrasena: "",
+  antena_ref: "",
+  antena_ip: null,
+  antena_mac: null,
+  antena_puerto: null,
+  antena_sin_puerto: false,
+  antena_contrasena: "",
+};
+const ubicacionPendiente = (datos) => {
+  if (!datos.city) return "Seleccione el Municipio";
+  if (!catalogoRed().municipios.includes(datos.city)) return `El municipio ${datos.city} no está en el catálogo de red`;
+  if (!String(datos.note || "").trim()) return "Escriba la dirección del cliente";
+  Object.assign(datos, { core: "", nodo_nap: "", zona: "" }, EQUIPO_VACIO);
+  return null;
+};
+
 const aplicarUbicacion = (datos, actual = {}) => {
   const ubicacion = {
     city: datos.city ?? actual.city,
@@ -854,7 +881,7 @@ router.post("/", async (req, res) => {
     const datosServicio = normalizarServicio(tomar(servicio, CAMPOS_SERVICIO));
     if (!datosServicio.service) return error(res, 400, MENSAJE_PLAN);
 
-    const errorUbicacion = aplicarUbicacion(datosServicio);
+    const errorUbicacion = instaladoDesde ? aplicarUbicacion(datosServicio) : ubicacionPendiente(datosServicio);
     if (errorUbicacion) return error(res, 400, errorUbicacion);
 
     // Ya instalado con IP: se valida igual que al asignarla por Pedir IP
@@ -979,7 +1006,7 @@ router.post("/:id/servicios", async (req, res) => {
     const datosServicio = normalizarServicio(tomar(servicio, CAMPOS_SERVICIO));
     if (!datosServicio.service) return error(res, 400, MENSAJE_PLAN);
 
-    const errorUbicacion = aplicarUbicacion(datosServicio);
+    const errorUbicacion = instaladoDesde ? aplicarUbicacion(datosServicio) : ubicacionPendiente(datosServicio);
     if (errorUbicacion) return error(res, 400, errorUbicacion);
 
     if (instaladoDesde) {

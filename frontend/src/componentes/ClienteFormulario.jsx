@@ -127,6 +127,8 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
   const verGeneral = modo === "nuevo" || modo === "general";
   const verServicio = modo === "nuevo" || modo === "servicio";
   const verInstalacion = modo === "nuevo" || (modo === "servicio" && !servicio);
+  // Servicio nuevo pendiente de instalación: solo dirección y municipio
+  const pendienteNuevo = verInstalacion && !instalado;
 
   /*
     "Ya está instalado": al elegir Core y Nodo se sugieren las IP libres de esa
@@ -317,13 +319,20 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
     if (verInstalacion && instalado) {
       const esAntena = datosServicio.tipo_de_conexion === "ANTENA";
       const faltaRouter =
+        !datosServicio.ip ||
+        !datosServicio.mac ||
         !datosServicio.router ||
         !datosServicio.contrasena ||
         (!datosServicio.sin_puerto && datosServicio.puerto === "");
-      const faltaAntena = esAntena && (!datosServicio.antena_ref || !datosServicio.antena_contrasena);
+      const faltaAntena =
+        esAntena &&
+        (!datosServicio.antena_ip ||
+          !datosServicio.antena_mac ||
+          !datosServicio.antena_ref ||
+          !datosServicio.antena_contrasena);
       if (faltaRouter || faltaAntena) {
         return setError(
-          `Si ya está instalado, elija marca, puerto y contraseña del router${esAntena ? ", y marca y contraseña de la antena" : ""}`
+          `Si ya está instalado, complete IP, MAC, marca, puerto y contraseña del router${esAntena ? ", e IP, MAC, marca y contraseña de la antena" : ""}`
         );
       }
     }
@@ -545,11 +554,53 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
             </div>
           </fieldset>
 
+          {verInstalacion && (
+            <fieldset>
+              <legend>Instalación</legend>
+              <label className="cf-check">
+                <input type="radio" checked={!instalado} onChange={() => setInstalado(false)} />
+                Pendiente: crear tarea de Instalación (factura cuando se marque instalado)
+              </label>
+              {!instalado && (
+                <label className="cf-campo cf-costo">
+                  <span>Costo de instalación (opcional: vacío o 0 si ya pagó; si se escribe, queda como cobro pendiente)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={costoInstalacion}
+                    onChange={(e) => setCostoInstalacion(e.target.value)}
+                    placeholder="0 o mayor a 10.000"
+                  />
+                </label>
+              )}
+              <div className="cf-check">
+                <label className="cf-check">
+                  <input type="radio" checked={instalado} onChange={() => setInstalado(true)} />
+                  Ya está instalado, factura desde
+                </label>
+                <input
+                  type="date"
+                  value={instaladoDesde}
+                  onChange={(e) => setInstaladoDesde(e.target.value)}
+                  onFocus={() => setInstalado(true)}
+                  required={instalado}
+                />
+              </div>
+            </fieldset>
+          )}
+
           <fieldset>
             <legend>Ubicación del servicio</legend>
             <div className="cf-grilla">
-              <Campo etiqueta="Dirección" ancho>
-                <input name="note" value={datosServicio.note} onChange={cambiarServicio} maxLength={32} />
+              <Campo etiqueta={pendienteNuevo ? "Dirección *" : "Dirección"} ancho>
+                <input
+                  name="note"
+                  value={datosServicio.note}
+                  onChange={cambiarServicio}
+                  maxLength={32}
+                  required={pendienteNuevo}
+                />
               </Campo>
               <Campo etiqueta="País">
                 <input name="country" value={datosServicio.country} onChange={cambiarServicio} maxLength={32} />
@@ -562,6 +613,8 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
                   ))}
                 </select>
               </Campo>
+              {!pendienteNuevo && (
+              <>
               <Campo etiqueta="Core *">
                 <select
                   name="core"
@@ -595,7 +648,12 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
               <Campo etiqueta="Zona">
                 <div className="cf-forzado">{datosServicio.zona || "Según el nodo"}</div>
               </Campo>
+              </>
+              )}
             </div>
+            {pendienteNuevo && (
+              <p className="cf-nota">Core, nodo, router y antena los define Soporte cuando el técnico pida la IP.</p>
+            )}
           </fieldset>
 
           {sugerirIp && libres && (
@@ -609,6 +667,7 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
             </p>
           )}
 
+          {!pendienteNuevo && (
           <fieldset>
             <legend>Router</legend>
             <div className="cf-grilla">
@@ -638,9 +697,10 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
               {listaClave("contrasena", CLAVES_ROUTER)}
             </div>
           </fieldset>
+          )}
 
           {/* Solo cuando la conexión es por antena */}
-          {datosServicio.tipo_de_conexion === "ANTENA" && (
+          {!pendienteNuevo && datosServicio.tipo_de_conexion === "ANTENA" && (
             <fieldset>
               <legend>Antena</legend>
               <div className="cf-grilla">
@@ -673,42 +733,6 @@ function ClienteFormulario({ modo, cliente, servicio, red, onGuardado, onCerrar,
             </p>
           )}
         </>
-      )}
-
-      {verInstalacion && (
-        <fieldset>
-          <legend>Instalación</legend>
-          <label className="cf-check">
-            <input type="radio" checked={!instalado} onChange={() => setInstalado(false)} />
-            Pendiente: crear tarea de Instalación (factura cuando se marque instalado)
-          </label>
-          {!instalado && (
-            <label className="cf-campo cf-costo">
-              <span>Costo de instalación (opcional: vacío o 0 si ya pagó; si se escribe, queda como cobro pendiente)</span>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={costoInstalacion}
-                onChange={(e) => setCostoInstalacion(e.target.value)}
-                placeholder="0 o mayor a 10.000"
-              />
-            </label>
-          )}
-          <div className="cf-check">
-            <label className="cf-check">
-              <input type="radio" checked={instalado} onChange={() => setInstalado(true)} />
-              Ya está instalado, factura desde
-            </label>
-            <input
-              type="date"
-              value={instaladoDesde}
-              onChange={(e) => setInstaladoDesde(e.target.value)}
-              onFocus={() => setInstalado(true)}
-              required={instalado}
-            />
-          </div>
-        </fieldset>
       )}
 
       {error && <div className="clientes-error">{error}</div>}
